@@ -13,11 +13,20 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = createServerSupabaseClient();
-  const { error } = await supabase.from("assets").select("id").limit(1);
+  const checkedAt = new Date();
+  const slot = (Math.floor(checkedAt.getTime() / 86_400_000) % 10) + 1;
+
+  const { error } = await supabase.from("supabase_keepalive_events").upsert(
+    {
+      slot,
+      checked_at: checkedAt.toISOString()
+    },
+    { onConflict: "slot" }
+  );
 
   if (error) {
     return Response.json({ ok: false, error: error.message }, { status: 500 });
   }
 
-  return Response.json({ ok: true, checkedAt: new Date().toISOString() });
+  return Response.json({ ok: true, slot, checkedAt: checkedAt.toISOString() });
 }
