@@ -14,19 +14,28 @@ export async function GET(request: NextRequest) {
 
   const supabase = createServerSupabaseClient();
   const checkedAt = new Date();
-  const slot = (Math.floor(checkedAt.getTime() / 86_400_000) % 10) + 1;
+  const dayIndex = Math.floor(checkedAt.getTime() / 86_400_000);
+  const firstSlot = (dayIndex % 5) * 10 + 1;
+  const slots = Array.from({ length: 10 }, (_, index) => firstSlot + index);
 
-  const { error } = await supabase.from("supabase_keepalive_events").upsert(
-    {
-      slot,
-      checked_at: checkedAt.toISOString()
-    },
-    { onConflict: "slot" }
-  );
+  for (const slot of slots) {
+    const { error } = await supabase.from("supabase_keepalive_events").upsert(
+      {
+        slot,
+        checked_at: checkedAt.toISOString()
+      },
+      { onConflict: "slot" }
+    );
 
-  if (error) {
-    return Response.json({ ok: false, error: error.message }, { status: 500 });
+    if (error) {
+      return Response.json({ ok: false, slot, error: error.message }, { status: 500 });
+    }
   }
 
-  return Response.json({ ok: true, slot, checkedAt: checkedAt.toISOString() });
+  return Response.json({
+    ok: true,
+    writeCount: slots.length,
+    slots,
+    checkedAt: checkedAt.toISOString()
+  });
 }
