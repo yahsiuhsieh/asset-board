@@ -186,8 +186,9 @@ export function getMonthlyReviewAssessment(
   );
   const targetRent = Math.max(property.monthlyRent, 0);
   const rentRequired = property.rentalStatus === "rented" && targetRent > 0;
+  const hasClassifiedRentIncome = rentalIncomeTransactions.length > 0;
   const rentStatus: MonthlyReviewSubstatus =
-    (!rentRequired || rentCollected >= targetRent) && unclassifiedRentCreditCount === 0
+    (!rentRequired || hasClassifiedRentIncome) && unclassifiedRentCreditCount === 0
       ? "ready"
       : "needs_review";
   const reviewMonthExpenseTransactions = property.propertyTransactions.filter(

@@ -185,6 +185,30 @@ test("early rent allocation satisfies the rent review month", () => {
   assert.equal(assessment.isReviewMonthComplete, true);
 });
 
+test("partial classified rent income can close below target rent", () => {
+  const assessment = helpers.getMonthlyReviewAssessment(
+    property({
+      monthlyRent: 3600,
+      propertyTransactions: [
+        transaction({
+          postedAt: "2026-02-03",
+          amount: 3507,
+          classification: "rental_income"
+        })
+      ]
+    }),
+    "2026-02",
+    afterFebruary
+  );
+
+  assert.equal(assessment.targetRent, 3600);
+  assert.equal(assessment.rentCollected, 3507);
+  assert.equal(assessment.unclassifiedRentCreditCount, 0);
+  assert.equal(assessment.rentStatus, "ready");
+  assert.equal(assessment.status, "ready_to_close");
+  assert.equal(assessment.isReadyToClose, true);
+});
+
 test("out-of-month rent income does not satisfy a missing review month without allocation", () => {
   const assessment = helpers.getMonthlyReviewAssessment(
     property({
