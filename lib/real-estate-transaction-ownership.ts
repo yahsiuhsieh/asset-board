@@ -5,6 +5,22 @@ export interface RawBankTransactionOwnershipRow {
   raw_bank_transaction_id: string | null;
 }
 
+export const bankTransactionOwnershipConflictMessage =
+  "This bank transaction is already recorded for another property.";
+
+export function getLedgerWriteErrorMessage(
+  context: string,
+  error: { code: string; message: string }
+): string {
+  if (
+    error.code === "23505" &&
+    error.message.includes('"real_estate_property_transactions_raw_claim_unique"')
+  ) {
+    return bankTransactionOwnershipConflictMessage;
+  }
+  return `${context}: ${error.message}`;
+}
+
 export function isRawBankTransactionClaimingClassification(
   classification: string | null
 ): boolean {

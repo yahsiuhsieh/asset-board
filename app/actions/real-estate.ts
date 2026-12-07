@@ -22,7 +22,11 @@ import {
 } from "@/lib/banking/transaction-provider";
 import { getRealEstateAssetDetail } from "@/lib/real-estate";
 import { snapshotMetricLabels } from "@/lib/real-estate-history";
-import { isRawBankTransactionClaimingClassification } from "@/lib/real-estate-transaction-ownership";
+import {
+  bankTransactionOwnershipConflictMessage,
+  getLedgerWriteErrorMessage,
+  isRawBankTransactionClaimingClassification
+} from "@/lib/real-estate-transaction-ownership";
 import {
   getMonthlyReviewAssessment,
   RENT_TRANSACTION_SEARCH_BUFFER_DAYS
@@ -498,7 +502,7 @@ async function assertRawBankTransactionCanBeClassified({
       isRawBankTransactionClaimingClassification(classification) &&
       isRawBankTransactionClaimingClassification(row.classification)
     ) {
-      throw new Error("This bank transaction is already recorded for another property.");
+      throw new Error(bankTransactionOwnershipConflictMessage);
     }
   }
 }
@@ -1367,7 +1371,7 @@ async function upsertPropertyTransactionLedgerRows(
       });
 
     if (error) {
-      throw new Error(`${errorContext}: ${error.message}`);
+      throw new Error(getLedgerWriteErrorMessage(errorContext, error));
     }
   }
 
@@ -2516,7 +2520,7 @@ export async function classifyRentCreditTransaction(
         .select("id");
 
       if (error) {
-        return errorState(`Could not save rent credit: ${error.message}`);
+        return errorState(getLedgerWriteErrorMessage("Could not save rent credit", error));
       }
 
       if (!data || data.length === 0) {
@@ -2868,7 +2872,7 @@ export async function classifyPropertyTransaction(
         .select("id");
 
       if (error) {
-        return errorState(`Could not save transaction: ${error.message}`);
+        return errorState(getLedgerWriteErrorMessage("Could not save transaction", error));
       }
 
       if (!data || data.length === 0) {

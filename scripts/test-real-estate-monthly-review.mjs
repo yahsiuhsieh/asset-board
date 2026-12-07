@@ -896,3 +896,17 @@ test("rent sync leaves ambiguous and additional matching payments pending", () =
     assert.ok(decisions.every((row) => row.shouldCreatePendingReview && !row.shouldAutoRecordRentalIncome));
   }
 });
+
+test("ledger writes identify only the single-owner constraint as an ownership conflict", () => {
+  const context = "Could not save transaction";
+  const error = {
+    code: "23505",
+    message: 'duplicate key value violates unique constraint "real_estate_property_transactions_raw_claim_unique"'
+  };
+  assert.equal(
+    ownershipHelpers.getLedgerWriteErrorMessage(context, error),
+    "This bank transaction is already recorded for another property."
+  );
+  const unrelated = { code: "23505", message: 'duplicate key value violates unique constraint "another_index"' };
+  assert.equal(ownershipHelpers.getLedgerWriteErrorMessage(context, unrelated), context + ": " + unrelated.message);
+});

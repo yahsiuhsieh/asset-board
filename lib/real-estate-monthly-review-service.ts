@@ -27,6 +27,8 @@ import {
   getMonthlyRentCreditSyncDecisions
 } from "@/lib/real-estate-monthly-transaction-sync";
 import {
+  bankTransactionOwnershipConflictMessage,
+  getLedgerWriteErrorMessage,
   getClaimedRawBankTransactionIdsForOtherAssets,
   getPendingRawBankTransactionCleanupDescriptionsByRawId,
   getPendingRawBankTransactionIdsClaimedByOtherAssets,
@@ -516,7 +518,7 @@ async function assertRawBankTransactionCanBeClassified({
       isRawBankTransactionClaimingClassification(classification) &&
       isRawBankTransactionClaimingClassification(row.classification)
     ) {
-      throw new Error("This bank transaction is already recorded for another property.");
+      throw new Error(bankTransactionOwnershipConflictMessage);
     }
   }
 }
@@ -1351,7 +1353,7 @@ async function upsertPropertyTransactionLedgerRows(
       });
 
     if (error) {
-      throw new Error(`${errorContext}: ${error.message}`);
+      throw new Error(getLedgerWriteErrorMessage(errorContext, error));
     }
   }
 
