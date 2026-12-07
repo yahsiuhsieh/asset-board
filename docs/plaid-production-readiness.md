@@ -28,18 +28,18 @@ Official references:
 ## Current Cost Guards In Code
 
 - App access is protected by `ASSETBOARD_SITE_PASSWORD`, which sets a one-day signed HTTP-only cookie after login.
-- Development defaults to `BANK_TRANSACTION_PROVIDER=mock`.
+- The example environment uses `BANK_TRANSACTION_PROVIDER=mock`. Every Plaid API call requires `BANK_TRANSACTION_PROVIDER=plaid`.
 - Production rejects the `mock` transaction provider.
 - No webhook endpoint is implemented.
-- No background or scheduled Plaid sync is implemented.
+- The monthly review job can fetch transactions before it closes the previous month.
 - No tests call live Plaid APIs.
 - Direct Add Accounts / Connect Accounts is gated by `NEXT_PUBLIC_ALLOW_DIRECT_PLAID_LINK`.
 - `Check & Sync` scans only the last 60 days.
 - Initial Link requests only the Transactions product.
 - Update mode does not request additional products.
 - Pending transactions are skipped before entering the ledger.
-- Duplicate detection reduces duplicate ledger rows after reconnects where Plaid transaction IDs may change.
-- Removing the last locally tracked account for a Plaid Item calls `/item/remove`.
+- Direct Link checks selected accounts against existing connections before it saves them. Use Reconnect to repair a disconnected account.
+- Remove all bank connections from a property before you delete it. AssetBoard calls `/item/remove` only for the last connection to that Item, including disconnected accounts.
 
 ## Endpoints To Avoid Unless Explicitly Approved
 

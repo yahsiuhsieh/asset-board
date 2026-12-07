@@ -1,4 +1,4 @@
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServerSupabaseClient, readAllRows } from "@/lib/supabase/server";
 import {
   getE2ERealEstateAssetDetail,
   getE2ERealEstateAssets,
@@ -389,16 +389,14 @@ async function getBankConnectionRows(
 
 async function getSnapshotRows(assetId: string): Promise<RealEstateMetricSnapshotRow[]> {
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_metric_snapshots")
-    .select("id, asset_id, metric_type, value, recorded_at, source, note")
+    .select("id, asset_id, metric_type, value, recorded_at, source, note", { count: "exact" })
     .eq("asset_id", assetId)
     .order("recorded_at", { ascending: true })
-    .order("metric_type", { ascending: true });
-
-  if (error) {
-    throw new Error(`Failed to load property history: ${error.message}`);
-  }
+    .order("metric_type", { ascending: true })
+    .order("id");
+  const data = await readAllRows(query, "Failed to load property history");
 
   return (data ?? []) as RealEstateMetricSnapshotRow[];
 }
@@ -411,7 +409,7 @@ async function getPropertyTransactionRows(
   }
 
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_property_transactions")
     .select(
       `
@@ -433,15 +431,14 @@ async function getPropertyTransactionRows(
       category,
       rent_period_month,
       note
-    `
+    `,
+      { count: "exact" }
     )
     .in("asset_id", assetIds)
     .order("posted_at", { ascending: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw new Error(`Failed to load property transactions: ${error.message}`);
-  }
+    .order("created_at", { ascending: false })
+    .order("id");
+  const data = await readAllRows(query, "Failed to load property transactions");
 
   return (data ?? []) as RealEstatePropertyTransactionRow[];
 }
@@ -454,7 +451,7 @@ async function getMonthlyReviewRows(
   }
 
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_monthly_reviews")
     .select(
       `
@@ -463,14 +460,13 @@ async function getMonthlyReviewRows(
       review_month,
       closed_at,
       note
-    `
+    `,
+      { count: "exact" }
     )
     .in("asset_id", assetIds)
-    .order("review_month", { ascending: false });
-
-  if (error) {
-    throw new Error(`Failed to load monthly reviews: ${error.message}`);
-  }
+    .order("review_month", { ascending: false })
+    .order("id");
+  const data = await readAllRows(query, "Failed to load monthly reviews");
 
   return (data ?? []) as RealEstateMonthlyReviewRow[];
 }

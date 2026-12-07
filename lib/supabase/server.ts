@@ -25,3 +25,31 @@ export function createServerSupabaseClient() {
     }
   });
 }
+
+export async function readAllRows<Row>(
+  query: {
+    range(from: number, to: number): PromiseLike<{
+      data: Row[] | null;
+      error: { message: string } | null;
+      count: number | null;
+    }>;
+  },
+  errorMessage: string
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  const pageSize = 1000;
+
+  while (true) {
+    const { data, error, count } = await query.range(rows.length, rows.length + pageSize - 1);
+    if (error) {
+      throw new Error(`${errorMessage}: ${error.message}`);
+    }
+    rows.push(...(data ?? []));
+    if (count !== null && rows.length >= count) {
+      return rows;
+    }
+    if (count === null || !data?.length) {
+      throw new Error(`${errorMessage}: The database returned an incomplete result.`);
+    }
+  }
+}

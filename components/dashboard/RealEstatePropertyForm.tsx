@@ -106,6 +106,8 @@ export function RealEstatePropertyForm({ mode, property }: RealEstatePropertyFor
       : updateRealEstateProperty.bind(null, property?.id ?? "");
   const [state, formAction, isPending] = useActionState(action, initialState);
 
+  const [deleteState, deleteAction] = useActionState(deleteRealEstateProperty, initialState);
+
   useEffect(() => {
     if (state.status === "success") {
       router.refresh();
@@ -190,9 +192,14 @@ export function RealEstatePropertyForm({ mode, property }: RealEstatePropertyFor
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <SubmitButton formId={formId} isPending={isPending} mode={mode} />
           {mode === "edit" && property ? (
-            <form action={deleteRealEstateProperty}>
+            <form action={deleteAction} onSubmit={(event) => {
+              if (!window.confirm(`Permanently delete ${property.name} and its transaction history?`)) {
+                event.preventDefault();
+              }
+            }}>
               <input name="assetId" type="hidden" value={property.id} />
               <DeleteButton />
+              {deleteState.message && <p role="alert" className="text-sm text-red-600">{deleteState.message}</p>}
             </form>
           ) : null}
         </div>

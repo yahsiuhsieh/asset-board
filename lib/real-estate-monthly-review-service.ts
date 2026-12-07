@@ -34,7 +34,7 @@ import {
   isRawBankTransactionClaimingClassification
 } from "@/lib/real-estate-transaction-ownership";
 import { findMatchingTransactionRule } from "@/lib/real-estate-transaction-rules";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServerSupabaseClient, readAllRows } from "@/lib/supabase/server";
 import type {
   RealEstateExpenseCategory,
   RealEstateTransactionClassification
@@ -792,10 +792,11 @@ async function loadRawBankTransactionsForConnections({
     new Set(connections.map((connection) => connection.account_id))
   );
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_raw_bank_transactions")
     .select(
-      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction"
+      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction",
+      { count: "exact" }
     )
     .eq("provider", "plaid")
     .in("provider_item_id", providerItemIds)
@@ -803,11 +804,9 @@ async function loadRawBankTransactionsForConnections({
     .gte("posted_at", startDate)
     .lte("posted_at", endDate)
     .order("posted_at", { ascending: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw new Error(`Could not load raw bank transactions: ${error.message}`);
-  }
+    .order("created_at", { ascending: false })
+    .order("id");
+  const data = await readAllRows(query, "Could not load raw bank transactions");
 
   return ((data ?? []) as RawBankTransactionRow[])
     .filter((row) =>
@@ -907,7 +906,7 @@ async function loadPropertyTransactionClassifications({
   endDate: string;
 }): Promise<Map<string, PropertyTransactionClassificationRow>> {
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_property_transactions")
     .select(
       `
@@ -928,15 +927,14 @@ async function loadPropertyTransactionClassifications({
       category,
       rent_period_month,
       note
-    `
+    `,
+      { count: "exact" }
     )
     .eq("asset_id", assetId)
     .gte("posted_at", startDate)
-    .lte("posted_at", endDate);
-
-  if (error) {
-    throw new Error(`Could not load property transaction ledger: ${error.message}`);
-  }
+    .lte("posted_at", endDate)
+    .order("id");
+  const data = await readAllRows(query, "Could not load property transaction ledger");
 
   const rows = (data ?? []) as PropertyTransactionClassificationRow[];
 
@@ -962,27 +960,21 @@ async function hasClassifiedRentalIncomeForReviewMonth({
   assetId: string;
   reviewMonth: string;
 }): Promise<boolean> {
-  const reviewMonthPrefix = reviewMonth.slice(0, 7);
+  const { startDate, endDate } = getMonthRange(reviewMonth);
   const supabase = createServerSupabaseClient();
   const { data, error } = await supabase
     .from("real_estate_property_transactions")
-    .select("posted_at, rent_period_month")
+    .select("id")
     .eq("asset_id", assetId)
     .eq("direction", "credit")
-    .eq("classification", "rental_income");
+    .eq("classification", "rental_income")
+    .or(`rent_period_month.eq.${startDate},and(rent_period_month.is.null,posted_at.gte.${startDate},posted_at.lte.${endDate})`)
+    .limit(1);
 
   if (error) {
     throw new Error(`Could not load rent income ledger: ${error.message}`);
   }
-
-  return ((data ?? []) as Array<{
-    posted_at: string;
-    rent_period_month: string | null;
-  }>).some((transaction) => {
-    const recognitionMonth = transaction.rent_period_month ?? transaction.posted_at;
-
-    return recognitionMonth.slice(0, 7) === reviewMonthPrefix;
-  });
+  return data.length > 0;
 }
 
 async function loadClaimedRawBankTransactionIds({
@@ -1463,6 +1455,7 @@ export async function syncRentCreditsForReviewMonth({
     startDate
   });
   let decisions = getMonthlyRentCreditSyncDecisions({
+    hasExistingRentalIncome,
     expectedAmount,
     getClassification: (transaction) =>
       getBankTransactionClassification(classifications, transaction),
@@ -1471,6 +1464,23 @@ export async function syncRentCreditsForReviewMonth({
     tolerance,
     transactions: availableTransactions
   });
+  const candidate = decisions.find((decision) => decision.shouldAutoRecordRentalIncome);
+  if (candidate) {
+    const { data, error } = await createServerSupabaseClient()
+      .from("real_estate_bank_connections")
+      .select("id")
+      .eq("provider", "plaid")
+      .eq("account_id", candidate.transaction.accountId)
+      .neq("asset_id", assetId)
+      .limit(1);
+    if (error) {
+      throw new Error(`Could not check shared bank accounts: ${error.message}`);
+    }
+    if (data.length > 0) {
+      candidate.shouldAutoRecordRentalIncome = false;
+      candidate.shouldCreatePendingReview = true;
+    }
+  }
   const autoMatchedDecisions = decisions.filter(
     (decision) => decision.shouldAutoRecordRentalIncome
   );
@@ -1519,6 +1529,7 @@ export async function syncRentCreditsForReviewMonth({
       startDate
     });
     decisions = getMonthlyRentCreditSyncDecisions({
+      hasExistingRentalIncome: true,
       expectedAmount,
       getClassification: (transaction) =>
         getBankTransactionClassification(classifications, transaction),

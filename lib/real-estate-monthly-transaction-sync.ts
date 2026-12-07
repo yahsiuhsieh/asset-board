@@ -77,6 +77,7 @@ function isReviewableRentCredit(
 export function getMonthlyRentCreditSyncDecisions({
   expectedAmount,
   getClassification,
+  hasExistingRentalIncome,
   minimumAmount,
   reviewMonth,
   tolerance,
@@ -86,6 +87,7 @@ export function getMonthlyRentCreditSyncDecisions({
   getClassification: (
     transaction: MonthlySyncBankTransaction
   ) => MonthlySyncClassification | null | undefined;
+  hasExistingRentalIncome: boolean;
   minimumAmount: number;
   reviewMonth: string;
   tolerance: number;
@@ -93,30 +95,31 @@ export function getMonthlyRentCreditSyncDecisions({
 }): MonthlyRentCreditSyncDecision[] {
   const reviewMonthPrefix = getReviewMonthPrefix(reviewMonth);
 
-  return transactions
+  const credits = transactions
     .filter((transaction) => isReviewableRentCredit(transaction, minimumAmount))
     .sort((a, b) => b.postedAt.localeCompare(a.postedAt))
-    .map((transaction) => {
-      const classification = getClassification(transaction) ?? null;
-      const amountMatchesTarget = transactionMatchesRent(
-        transaction,
-        expectedAmount,
-        tolerance
-      );
-      const isPostedInReviewMonth =
-        transaction.postedAt.slice(0, 7) === reviewMonthPrefix;
-      const shouldAutoRecordRentalIncome =
-        !classification && isPostedInReviewMonth && amountMatchesTarget;
+    .map((transaction) => ({
+      transaction,
+      classification: getClassification(transaction) ?? null,
+      amountMatchesTarget: transactionMatchesRent(transaction, expectedAmount, tolerance)
+    }));
+  const candidates = credits.filter(({ classification, amountMatchesTarget, transaction }) =>
+    !classification?.classification && amountMatchesTarget &&
+    transaction.postedAt.slice(0, 7) === reviewMonthPrefix
+  );
+  const singleCandidate = !hasExistingRentalIncome && candidates.length === 1
+    ? candidates[0]
+    : null;
 
-      return {
-        amountMatchesTarget,
-        classification,
-        rentPeriodMonth: classification?.rent_period_month ?? reviewMonth,
-        shouldAutoRecordRentalIncome,
-        shouldCreatePendingReview: !classification && !shouldAutoRecordRentalIncome,
-        transaction
-      };
-    });
+  return credits.map((credit) => {
+    const shouldAutoRecordRentalIncome = credit === singleCandidate && !credit.classification;
+    return {
+      ...credit,
+      rentPeriodMonth: credit.classification?.rent_period_month ?? reviewMonth,
+      shouldAutoRecordRentalIncome,
+      shouldCreatePendingReview: !credit.classification && !shouldAutoRecordRentalIncome
+    };
+  });
 }
 
 export function filterRentCreditDecisionsForReviewScope({

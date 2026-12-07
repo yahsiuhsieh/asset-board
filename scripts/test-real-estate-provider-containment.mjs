@@ -490,3 +490,17 @@ test("property valuation provider allows explicit mock outside production", asyn
   assert.equal(result.source, "mock");
   assert.ok(result.value > 0);
 });
+
+test("a stored Plaid connection cannot override mock mode", async () => {
+  const module = await loadTsModule("../lib/banking/transaction-provider.ts");
+  module.env.BANK_TRANSACTION_PROVIDER = "mock";
+  module.env.NODE_ENV = "test";
+  await assert.rejects(
+    module.exports.fetchBankTransactions(bankQuery({
+      bankProvider: "plaid",
+      plaidAccessToken: "fixture-token",
+      plaidAccountId: "fixture-account"
+    })),
+    /Set BANK_TRANSACTION_PROVIDER to plaid/
+  );
+});

@@ -378,6 +378,7 @@ test("ready data cannot close until the review month is complete", () => {
 
 test("rent sync auto-records only same-month matching credits", () => {
   const decisions = syncHelpers.getMonthlyRentCreditSyncDecisions({
+    hasExistingRentalIncome: false,
     expectedAmount: 1800,
     getClassification: () => null,
     minimumAmount: 10,
@@ -418,6 +419,7 @@ test("rent sync auto-records only same-month matching credits", () => {
 
 test("rent sync uses buffered credits only while rent is missing", () => {
   const decisions = syncHelpers.getMonthlyRentCreditSyncDecisions({
+    hasExistingRentalIncome: false,
     expectedAmount: 1800,
     getClassification: () => null,
     minimumAmount: 10,
@@ -463,6 +465,7 @@ test("rent sync uses buffered credits only while rent is missing", () => {
 
 test("rent sync keeps existing ledger decisions instead of overwriting them", () => {
   const decisions = syncHelpers.getMonthlyRentCreditSyncDecisions({
+    hasExistingRentalIncome: false,
     expectedAmount: 1800,
     getClassification: (transaction) =>
       transaction.id === "reviewed-rent"
@@ -874,4 +877,22 @@ test("cleaned shared pending rent credits no longer block rent review", () => {
 
   assert.equal(cleanedAssessment.unclassifiedRentCreditCount, 0);
   assert.equal(cleanedAssessment.rentStatus, "ready");
+});
+
+test("rent sync leaves ambiguous and additional matching payments pending", () => {
+  for (const [hasExistingRentalIncome, count] of [[false, 2], [true, 1]]) {
+    const decisions = syncHelpers.getMonthlyRentCreditSyncDecisions({
+      expectedAmount: 1800,
+      hasExistingRentalIncome,
+      getClassification: () => null,
+      minimumAmount: 10,
+      reviewMonth: "2026-02-01",
+      tolerance: 0,
+      transactions: Array.from({ length: count }, (_, i) =>
+        bankTransaction({ id: String(i), postedAt: "2026-02-05" })
+      )
+    });
+    assert.equal(decisions.length, count);
+    assert.ok(decisions.every((row) => row.shouldCreatePendingReview && !row.shouldAutoRecordRentalIncome));
+  }
 });

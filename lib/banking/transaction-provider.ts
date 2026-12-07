@@ -176,6 +176,10 @@ function getPlaidEnvironmentBasePath(): string {
 }
 
 function createPlaidClient(): PlaidApi {
+  if (getConfiguredBankTransactionProvider() !== "plaid") {
+    return createPlaidConfigError("Set BANK_TRANSACTION_PROVIDER to plaid to use Plaid.");
+  }
+
   const clientId = getPlaidRequiredEnv("PLAID_CLIENT_ID");
   const secret = getPlaidRequiredEnv("PLAID_SECRET");
 
@@ -503,6 +507,9 @@ export async function removePlaidItem(accessToken: string): Promise<void> {
       access_token: token
     });
   } catch (error) {
+    if (getPlaidApiErrorDetails(error).errorCode === "ITEM_NOT_FOUND") {
+      return;
+    }
     throw new Error(getPlaidApiErrorMessage(error, "Could not remove Plaid Item."));
   }
 }

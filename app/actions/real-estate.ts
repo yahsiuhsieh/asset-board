@@ -1,6 +1,9 @@
 "use server";
 
 import { randomUUID } from "crypto";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { SITE_AUTH_COOKIE_NAME, verifySiteAuthCookie } from "@/lib/site-auth";
 import { revalidatePath } from "next/cache";
 
 import { normalizePropertyAddress } from "@/lib/addresses";
@@ -39,7 +42,7 @@ import {
   type LinkablePlaidBankConnectionOption,
   type ReusablePlaidBankConnectionRow
 } from "@/lib/real-estate-bank-connections";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServerSupabaseClient, readAllRows } from "@/lib/supabase/server";
 import { fetchPropertyValuation } from "@/lib/valuations/property-valuation-provider";
 import {
   getPropertyValuationUsageStatus,
@@ -52,6 +55,13 @@ import type {
   RealEstateTransactionClassification,
   ValuationProvider
 } from "@/types/wealth";
+
+async function requireSiteAccess() {
+  const cookieStore = await cookies();
+  if (!(await verifySiteAuthCookie(cookieStore.get(SITE_AUTH_COOKIE_NAME)?.value))) {
+    redirect("/login");
+  }
+}
 
 const PROPERTY_PHOTO_BUCKET = "property-photos";
 const MAX_PHOTO_SIZE = 10 * 1024 * 1024;
@@ -549,7 +559,6 @@ async function hasRemainingPlaidItemConnections(
     .from("real_estate_bank_connections")
     .select("id", { count: "exact", head: true })
     .eq("provider", "plaid")
-    .eq("status", "active")
     .neq("id", connection.id);
 
   if (connection.provider_item_id) {
@@ -591,20 +600,17 @@ async function loadReusablePlaidBankConnections(): Promise<
   ReusablePlaidBankConnectionRow[]
 > {
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_bank_connections")
     .select(
-      "id, asset_id, provider, access_token, account_id, account_name, account_type, account_subtype, institution_name, institution_id, last_four, provider_item_id, status"
+      "id, asset_id, provider, access_token, account_id, account_name, account_type, account_subtype, institution_name, institution_id, last_four, provider_item_id, status",
+      { count: "exact" }
     )
     .eq("provider", "plaid")
     .order("institution_name", { ascending: true })
-    .order("account_name", { ascending: true });
-
-  if (error) {
-    throw new Error(`Could not load existing Plaid bank connections: ${error.message}`);
-  }
-
-  return (data ?? []) as ReusablePlaidBankConnectionRow[];
+    .order("account_name", { ascending: true })
+    .order("id");
+  return await readAllRows(query, "Could not load existing bank connections") as ReusablePlaidBankConnectionRow[];
 }
 
 async function loadReusablePlaidBankConnection(
@@ -1096,10 +1102,11 @@ async function loadRawBankTransactionsForConnections({
     new Set(connections.map((connection) => connection.account_id))
   );
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_raw_bank_transactions")
     .select(
-      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction"
+      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction",
+      { count: "exact" }
     )
     .eq("provider", "plaid")
     .in("provider_item_id", providerItemIds)
@@ -1107,11 +1114,9 @@ async function loadRawBankTransactionsForConnections({
     .gte("posted_at", startDate)
     .lte("posted_at", endDate)
     .order("posted_at", { ascending: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw new Error(`Could not load raw bank transactions: ${error.message}`);
-  }
+    .order("created_at", { ascending: false })
+    .order("id");
+  const data = await readAllRows(query, "Could not load raw bank transactions");
 
   return ((data ?? []) as RawBankTransactionRow[])
     .filter((row) =>
@@ -1500,6 +1505,7 @@ export async function createRealEstateTransactionRule(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -1548,6 +1554,7 @@ export async function updateRealEstateTransactionRule(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -1617,6 +1624,7 @@ export async function updateRealEstateTransactionRule(
 }
 
 export async function deactivateRealEstateTransactionRule(formData: FormData) {
+  await requireSiteAccess();
   const ruleId = readText(formData, "ruleId");
 
   if (!ruleId) {
@@ -1643,6 +1651,7 @@ export async function deactivateRealEstateTransactionRule(formData: FormData) {
 }
 
 export async function reactivateRealEstateTransactionRule(formData: FormData) {
+  await requireSiteAccess();
   const ruleId = readText(formData, "ruleId");
 
   if (!ruleId) {
@@ -1669,6 +1678,7 @@ export async function reactivateRealEstateTransactionRule(formData: FormData) {
 }
 
 export async function deleteRealEstateTransactionRule(formData: FormData) {
+  await requireSiteAccess();
   const ruleId = readText(formData, "ruleId");
 
   if (!ruleId) {
@@ -1694,6 +1704,7 @@ export async function createRealEstateProperty(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   try {
     const payload = readPropertyPayload(formData);
     const supabase = createServerSupabaseClient();
@@ -1735,6 +1746,7 @@ export async function updateRealEstateProperty(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   try {
     const payload = readPropertyPayload(formData);
     const supabase = createServerSupabaseClient();
@@ -1770,21 +1782,34 @@ export async function updateRealEstateProperty(
   }
 }
 
-export async function deleteRealEstateProperty(formData: FormData) {
+export async function deleteRealEstateProperty(
+  _previousState: RealEstateActionState,
+  formData: FormData
+) {
+  await requireSiteAccess();
   const assetId = readText(formData, "assetId");
 
   if (!assetId) {
-    throw new Error("Missing property asset id.");
+    return errorState("Missing property asset id.");
   }
 
   const supabase = createServerSupabaseClient();
-  const { error } = await supabase.from("assets").delete().eq("id", assetId);
+  const connections = await supabase.from("real_estate_bank_connections")
+    .select("id").eq("asset_id", assetId).limit(1);
+  if (connections.error) {
+    return errorState("Could not check bank connections. Try again.");
+  }
+  if (connections.data.length) {
+    return errorState("Remove this property's bank connections before you delete it.");
+  }
 
+  const { error } = await supabase.from("assets").delete().eq("id", assetId).eq("type", "real_estate");
   if (error) {
-    throw new Error(`Could not delete property: ${error.message}`);
+    return errorState(`Could not delete property: ${error.message}`);
   }
 
   revalidatePropertyPages(assetId);
+  redirect("/real-estate");
 }
 
 export async function updatePropertyLocation(
@@ -1792,6 +1817,7 @@ export async function updatePropertyLocation(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   try {
     const latitude = readCoordinate(formData, "latitude");
     const longitude = readCoordinate(formData, "longitude");
@@ -1833,7 +1859,12 @@ export async function updatePropertyLocation(
 }
 
 export async function createPlaidLinkToken(assetId: string): Promise<PlaidLinkTokenState> {
+  await requireSiteAccess();
   try {
+    if (process.env.NEXT_PUBLIC_ALLOW_DIRECT_PLAID_LINK !== "1") {
+      throw new Error("Direct account linking is disabled.");
+    }
+
     const property = await getRealEstateAssetDetail(assetId);
 
     if (!property) {
@@ -1862,6 +1893,7 @@ export async function createPlaidReconnectLinkToken(
   assetId: string,
   connectionId: string
 ): Promise<PlaidLinkTokenState> {
+  await requireSiteAccess();
   try {
     const connection = await loadPropertyBankConnection({ assetId, connectionId });
 
@@ -1912,34 +1944,41 @@ export async function connectPlaidBank(
   publicToken: string,
   selectedAccountIds: string[] = []
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   try {
+    if (process.env.NEXT_PUBLIC_ALLOW_DIRECT_PLAID_LINK !== "1") {
+      throw new Error("Direct account linking is disabled.");
+    }
+
     const token = publicToken.trim();
 
     if (!token) {
       return errorState("Plaid public token is missing.");
     }
 
-    const exchangedToken = await exchangePlaidPublicToken(token);
-    const accounts = await getPlaidConnectionAccounts({
-      accessToken: exchangedToken.accessToken,
-      itemId: exchangedToken.itemId,
-      selectedAccountIds
-    });
-    const now = new Date().toISOString();
+    const existingConnections = await loadReusablePlaidBankConnections();
     const supabase = createServerSupabaseClient();
-    const existingConnections = await loadPropertyPlaidBankConnections(assetId);
-    const claimedExistingConnectionIds = new Set<string>();
-    const inserts: Array<Record<string, string | null>> = [];
-    const updatedConnections: Array<{ id: string; account_name: string }> = [];
-
-    for (const account of accounts) {
-      const accountFingerprint = getPlaidAccountFingerprint(account);
-      const existingConnection = existingConnections.find(
-        (connection) =>
-          !claimedExistingConnectionIds.has(connection.id) &&
-          getPlaidConnectionFingerprint(connection) === accountFingerprint
+    const exchangedToken = await exchangePlaidPublicToken(token);
+    let accountCount: number;
+    try {
+      const accounts = await getPlaidConnectionAccounts({
+        accessToken: exchangedToken.accessToken,
+        itemId: exchangedToken.itemId,
+        selectedAccountIds
+      });
+      const now = new Date().toISOString();
+      const duplicate = accounts.some((account) =>
+        existingConnections.some((connection) =>
+          connection.provider_item_id !== exchangedToken.itemId &&
+          (connection.account_id === account.accountId ||
+            getPlaidConnectionFingerprint(connection) === getPlaidAccountFingerprint(account))
+        )
       );
-      const row = {
+      if (duplicate) {
+        throw new Error("This account matches an existing connection. Use Reconnect or link the existing account to this property.");
+      }
+
+      const rows = accounts.map((account) => ({
         asset_id: assetId,
         provider: "plaid",
         access_token: exchangedToken.accessToken,
@@ -1954,54 +1993,34 @@ export async function connectPlaidBank(
         status: "active",
         connected_at: now,
         updated_at: now
-      };
-
-      if (existingConnection) {
-        claimedExistingConnectionIds.add(existingConnection.id);
-        const { data, error } = await supabase
-          .from("real_estate_bank_connections")
-          .update(row)
-          .eq("id", existingConnection.id)
-          .eq("asset_id", assetId)
-          .select("id, account_name")
-          .single();
-
-        if (error) {
-          return errorState(`Could not save Plaid connection: ${error.message}`);
-        }
-
-        updatedConnections.push(data as { id: string; account_name: string });
-      } else {
-        inserts.push(row);
-      }
-    }
-
-    let insertedConnections: Array<{ id: string; account_name: string }> = [];
-
-    if (inserts.length > 0) {
-      const { data, error } = await supabase
-        .from("real_estate_bank_connections")
-        .upsert(inserts, {
-          onConflict: "asset_id,provider,account_id"
-        })
-        .select("id, account_name");
-
+      }));
+      const { error } = await supabase.from("real_estate_bank_connections").upsert(rows, {
+        onConflict: "asset_id,provider,account_id"
+      });
       if (error) {
-        return errorState(`Could not save Plaid connection: ${error.message}`);
+        throw new Error(`Could not save Plaid connection: ${error.message}`);
       }
-
-      insertedConnections = (data ?? []) as Array<{ id: string; account_name: string }>;
-    }
-
-    const data = [...updatedConnections, ...insertedConnections];
-
-    if (data.length === 0) {
-      return errorState("Could not save Plaid connection: no bank accounts were found.");
+      accountCount = rows.length;
+    } catch (error) {
+      // A failed response can follow a successful database write.
+      const usage = await supabase.from("real_estate_bank_connections")
+        .select("id").eq("provider", "plaid").eq("provider_item_id", exchangedToken.itemId).limit(1);
+      if (usage.error) {
+        throw new Error(`Could not verify bank connection usage. Check Item ${exchangedToken.itemId} in Plaid before retrying.`);
+      }
+      if (!usage.data.length) {
+        try {
+          await removePlaidItem(exchangedToken.accessToken);
+        } catch {
+          throw new Error(`Could not remove the unused bank connection. Check Item ${exchangedToken.itemId} in Plaid before retrying.`);
+        }
+      }
+      throw error;
     }
 
     revalidatePropertyPages(assetId);
     return successState(
-      `${data.length} bank ${data.length === 1 ? "account" : "accounts"} connected.`
+      `${accountCount} bank ${accountCount === 1 ? "account" : "accounts"} connected.`
     );
   } catch (error) {
     return errorState(error instanceof Error ? error.message : "Could not connect bank.");
@@ -2011,6 +2030,7 @@ export async function connectPlaidBank(
 export async function listLinkablePlaidBankConnections(
   assetId: string
 ): Promise<LinkablePlaidBankConnectionsState> {
+  await requireSiteAccess();
   try {
     const connections = await loadReusablePlaidBankConnections();
     const options = getLinkablePlaidBankConnectionOptions({
@@ -2040,6 +2060,7 @@ export async function linkExistingPlaidBankConnection(
   assetId: string,
   sourceConnectionId: string
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   try {
     const sourceConnection = await loadReusablePlaidBankConnection(sourceConnectionId);
 
@@ -2113,6 +2134,7 @@ export async function completePlaidReconnect(
   assetId: string,
   connectionId: string
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   try {
     const connection = await loadPropertyBankConnection({ assetId, connectionId });
 
@@ -2154,6 +2176,7 @@ export async function checkAndSyncPlaidBankConnections(
   _previousState: RealEstateActionState,
   _formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
   void _formData;
 
@@ -2281,6 +2304,7 @@ export async function removeBankConnection(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -2334,6 +2358,7 @@ export async function previewRentTransactionMatches(
   _previousState: RentTransactionMatchState,
   formData: FormData
 ): Promise<RentTransactionMatchState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -2409,6 +2434,7 @@ export async function classifyRentCreditTransaction(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -2608,6 +2634,7 @@ export async function previewExpenseTransactions(
   _previousState: ExpenseTransactionPreviewState,
   formData: FormData
 ): Promise<ExpenseTransactionPreviewState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -2750,6 +2777,7 @@ export async function classifyPropertyTransaction(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -2948,6 +2976,7 @@ export async function bulkClassifyPropertyTransactions(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -3118,6 +3147,7 @@ export async function closeMonthlyReview(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -3150,6 +3180,7 @@ export async function reopenMonthlyReview(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
 
   try {
@@ -3205,6 +3236,7 @@ export async function syncPropertyValuation(
   _previousState: RealEstateActionState,
   _formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   void _previousState;
   void _formData;
 
@@ -3299,6 +3331,7 @@ export async function uploadPropertyPhoto(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   try {
     const file = getPhotoFile(formData);
     const storagePath = `${assetId}/${getSafeFileName(file.name)}`;
@@ -3367,6 +3400,7 @@ export async function addMetricSnapshot(
   _previousState: RealEstateActionState,
   formData: FormData
 ): Promise<RealEstateActionState> {
+  await requireSiteAccess();
   try {
     const metricType = readMetricType(formData);
     const recordedAt = readText(formData, "recordedAt");
@@ -3403,6 +3437,7 @@ export async function addMetricSnapshot(
 }
 
 export async function deleteMetricSnapshot(formData: FormData) {
+  await requireSiteAccess();
   const assetId = readText(formData, "assetId");
   const snapshotId = readText(formData, "snapshotId");
 
@@ -3424,6 +3459,7 @@ export async function deleteMetricSnapshot(formData: FormData) {
 }
 
 export async function unclassifyPropertyTransaction(formData: FormData) {
+  await requireSiteAccess();
   const assetId = readText(formData, "assetId");
   const transactionId = readText(formData, "transactionId");
 
@@ -3478,6 +3514,7 @@ export async function unclassifyPropertyTransaction(formData: FormData) {
 }
 
 export async function deletePropertyTransaction(formData: FormData) {
+  await requireSiteAccess();
   const assetId = readText(formData, "assetId");
   const transactionId = readText(formData, "transactionId");
 

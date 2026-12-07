@@ -7,23 +7,23 @@ import {
   verifySiteAuthCookie
 } from "@/lib/site-auth";
 
-const PUBLIC_PATH_PREFIXES = ["/_next/", "/_vercel/"];
+const PUBLIC_PATH_PREFIXES = ["/_next/static/", "/_vercel/"];
 const PUBLIC_PATHS = new Set([
   "/api/cron/supabase-keepalive",
   "/api/jobs/monthly-real-estate-review",
   "/api/jobs/semiannual-real-estate-report",
+  "/_next/image",
   "/favicon.ico",
   "/icon.png"
 ]);
-const PUBLIC_FILE_PATTERN = /\.(?:css|gif|ico|jpg|jpeg|js|json|map|png|svg|txt|webp|xml)$/i;
+function isPublicPath(pathname: string, method: string): boolean {
+  if (pathname === "/login") {
+    return true;
+  }
 
-function isPublicPath(pathname: string): boolean {
   return (
-    PUBLIC_PATHS.has(pathname) ||
-    pathname === "/login" ||
-    pathname.startsWith("/login/") ||
-    PUBLIC_PATH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix)) ||
-    PUBLIC_FILE_PATTERN.test(pathname)
+    (method === "GET" || method === "HEAD") &&
+    (PUBLIC_PATHS.has(pathname) || PUBLIC_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix)))
   );
 }
 
@@ -45,7 +45,7 @@ function createLoginRedirect(request: NextRequest): NextResponse {
 }
 
 export async function middleware(request: NextRequest) {
-  if (isPublicPath(request.nextUrl.pathname)) {
+  if (isPublicPath(request.nextUrl.pathname, request.method)) {
     return NextResponse.next();
   }
 
@@ -59,5 +59,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png).*)"]
+  matcher: "/:path*"
 };

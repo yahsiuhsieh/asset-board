@@ -1,7 +1,7 @@
 export const SITE_AUTH_COOKIE_NAME = "assetboard_site_auth";
 export const SITE_AUTH_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24;
 
-const SITE_AUTH_PAYLOAD = "assetboard-site-access:v1";
+const SITE_AUTH_PAYLOAD = "assetboard-site-access:v2";
 const textEncoder = new TextEncoder();
 
 function getSitePassword(): string {
@@ -104,13 +104,14 @@ export async function createSiteAuthCookieValue(): Promise<string | null> {
   }
 
   const key = await getHmacKey(sitePassword, ["sign"]);
+  const payload = `${SITE_AUTH_PAYLOAD}:${Math.floor(Date.now() / 1000)}`;
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    textEncoder.encode(SITE_AUTH_PAYLOAD)
+    textEncoder.encode(payload)
   );
 
-  return `${SITE_AUTH_PAYLOAD}.${bytesToHex(new Uint8Array(signature))}`;
+  return `${payload}.${bytesToHex(new Uint8Array(signature))}`;
 }
 
 export async function verifySiteAuthCookie(
@@ -122,9 +123,20 @@ export async function verifySiteAuthCookie(
     return false;
   }
 
-  const [payload, signatureHex] = cookieValue.split(".");
+  const parts = cookieValue.split(".");
+  const [payload, signatureHex] = parts;
+  const prefix = SITE_AUTH_PAYLOAD + ":";
+  const issuedAt = Number(payload.slice(prefix.length));
+  const age = Math.floor(Date.now() / 1000) - issuedAt;
 
-  if (payload !== SITE_AUTH_PAYLOAD || !signatureHex) {
+  if (
+    parts.length !== 2 ||
+    !payload.startsWith(prefix) ||
+    !Number.isSafeInteger(issuedAt) ||
+    age < 0 ||
+    age >= SITE_AUTH_COOKIE_MAX_AGE_SECONDS ||
+    signatureHex.length !== 64
+  ) {
     return false;
   }
 
