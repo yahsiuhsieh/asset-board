@@ -11,10 +11,8 @@ import {
   createPlaidBankLinkToken,
   createPlaidBankUpdateLinkToken,
   exchangePlaidPublicToken,
-  fetchBankTransactions,
   getPlaidConnectionAccounts,
   getPlaidItemHealth,
-  PlaidItemDisconnectedError,
   removePlaidItem,
   type BankTransaction,
   type BankTransactionProviderName,
@@ -22,17 +20,28 @@ import {
 } from "@/lib/banking/transaction-provider";
 import { getRealEstateAssetDetail } from "@/lib/real-estate";
 import { snapshotMetricLabels } from "@/lib/real-estate-history";
-import {
-  bankTransactionOwnershipConflictMessage,
-  getLedgerWriteErrorMessage,
-  isRawBankTransactionClaimingClassification
-} from "@/lib/real-estate-transaction-ownership";
+import { getLedgerWriteErrorMessage } from "@/lib/real-estate-transaction-ownership";
 import {
   getMonthlyReviewAssessment,
   RENT_TRANSACTION_SEARCH_BUFFER_DAYS
 } from "@/lib/real-estate-monthly-review";
 import {
   closeRealEstateMonthlyReview,
+  assertMonthlyReviewIsOpen,
+  assertPropertyTransactionOwnerReviewIsOpen,
+  assertRawBankTransactionCanBeClassified,
+  buildPropertyTransactionLedgerRow,
+  fetchPropertyConnectedBankTransactions,
+  getPropertyTransactionReviewMonth,
+  ignoreOtherPendingRowsForClaimedRawTransaction,
+  isMonthlyReviewClosed,
+  loadRawBankTransaction,
+  syncPlaidRawBankTransactionsForConnections,
+  updatePlaidConnectionGroup,
+  upsertPropertyTransactionLedgerRows,
+  type PropertyBankConnectionRow,
+  type PropertyTransactionLedgerUpsertRow,
+  type PropertyTransactionReviewOwnerRow,
   syncExpenseTransactionsForReviewMonth as runExpenseTransactionsForReviewMonth,
   syncRentCreditsForReviewMonth as runRentCreditsForReviewMonth
 } from "@/lib/real-estate-monthly-review-service";
@@ -73,7 +82,6 @@ const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "i
 const MIN_RENT_CREDIT_REVIEW_AMOUNT = 10;
 const MANUAL_PLAID_SYNC_DAYS = 60;
 const MANUAL_PLAID_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
-const RAW_BANK_TRANSACTION_STALE_MS = 12 * 60 * 60 * 1000;
 
 export interface RealEstateActionState {
   status: "idle" | "success" | "error";
@@ -348,49 +356,8 @@ interface PropertyValuationRow {
   purchase_price: string | number;
 }
 
-interface PropertyBankConnectionRow {
-  id: string;
-  provider: string;
-  access_token: string;
-  account_id: string;
-  account_name: string;
-  account_type: string | null;
-  account_subtype: string | null;
-  institution_name: string | null;
-  institution_id: string | null;
-  last_four: string | null;
-  provider_item_id: string;
-  status: string;
-  last_synced_at: string | null;
-  raw_transactions_synced_start_date: string | null;
-  raw_transactions_synced_end_date: string | null;
-}
-
 interface PropertyBankConnectionDetailRow extends PropertyBankConnectionRow {
   asset_id: string;
-}
-
-interface RawBankTransactionRow {
-  id: string;
-  provider: "plaid";
-  provider_item_id: string;
-  provider_account_id: string;
-  provider_transaction_id: string;
-  bank_connection_id: string | null;
-  account_name: string;
-  posted_at: string;
-  title: string;
-  description: string;
-  memo: string | null;
-  amount: string | number;
-  direction: "credit" | "debit";
-}
-
-interface PropertyTransactionReviewOwnerRow {
-  asset_id: string;
-  direction: "credit" | "debit";
-  posted_at: string;
-  rent_period_month: string | null;
 }
 
 async function loadPropertyValuationInput(assetId: string): Promise<PropertyValuationRow> {
@@ -406,125 +373,6 @@ async function loadPropertyValuationInput(assetId: string): Promise<PropertyValu
   }
 
   return data as PropertyValuationRow;
-}
-
-async function isMonthlyReviewClosed({
-  assetId,
-  reviewMonth
-}: {
-  assetId: string;
-  reviewMonth: string;
-}): Promise<boolean> {
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("real_estate_monthly_reviews")
-    .select("closed_at")
-    .eq("asset_id", assetId)
-    .eq("review_month", reviewMonth)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Could not check monthly review status: ${error.message}`);
-  }
-
-  return Boolean((data as { closed_at: string | null } | null)?.closed_at);
-}
-
-async function assertMonthlyReviewIsOpen({
-  assetId,
-  reviewMonth
-}: {
-  assetId: string;
-  reviewMonth: string;
-}) {
-  if (await isMonthlyReviewClosed({ assetId, reviewMonth })) {
-    throw new Error("Reopen this monthly review before changing transactions.");
-  }
-}
-
-function getPropertyTransactionReviewMonth(
-  transaction: Pick<
-    PropertyTransactionReviewOwnerRow,
-    "direction" | "posted_at" | "rent_period_month"
-  >
-): string {
-  const reviewDate =
-    transaction.direction === "credit"
-      ? (transaction.rent_period_month ?? transaction.posted_at)
-      : transaction.posted_at;
-
-  return `${reviewDate.slice(0, 7)}-01`;
-}
-
-async function assertPropertyTransactionOwnerReviewIsOpen(
-  transaction: PropertyTransactionReviewOwnerRow
-) {
-  await assertMonthlyReviewIsOpen({
-    assetId: transaction.asset_id,
-    reviewMonth: getPropertyTransactionReviewMonth(transaction)
-  });
-}
-
-async function assertRawBankTransactionCanBeClassified({
-  classification,
-  rawBankTransactionId,
-  targetAssetId
-}: {
-  classification: RealEstateTransactionClassification;
-  rawBankTransactionId: string;
-  targetAssetId: string;
-}) {
-  if (!rawBankTransactionId) {
-    return;
-  }
-
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("real_estate_property_transactions")
-    .select("asset_id, classification, direction, posted_at, rent_period_month")
-    .eq("raw_bank_transaction_id", rawBankTransactionId);
-
-  if (error) {
-    throw new Error(`Could not check existing ledger owner: ${error.message}`);
-  }
-
-  for (const row of (data ?? []) as Array<
-    PropertyTransactionReviewOwnerRow & {
-      classification: RealEstateTransactionClassification | null;
-    }
-  >) {
-    if (row.asset_id === targetAssetId) {
-      await assertPropertyTransactionOwnerReviewIsOpen(row);
-      continue;
-    }
-
-    if (
-      isRawBankTransactionClaimingClassification(classification) &&
-      isRawBankTransactionClaimingClassification(row.classification)
-    ) {
-      throw new Error(bankTransactionOwnershipConflictMessage);
-    }
-  }
-}
-
-async function loadPropertyBankConnections(
-  assetId: string
-): Promise<PropertyBankConnectionRow[]> {
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("real_estate_bank_connections")
-    .select(
-      "id, provider, access_token, account_id, account_name, account_type, account_subtype, institution_name, institution_id, last_four, provider_item_id, status, last_synced_at, raw_transactions_synced_start_date, raw_transactions_synced_end_date"
-    )
-    .eq("asset_id", assetId)
-    .eq("status", "active")
-    .order("account_name", { ascending: true });
-
-  if (error) {
-    throw new Error(`Could not load bank connections: ${error.message}`);
-  }
-
-  return (data ?? []) as PropertyBankConnectionRow[];
 }
 
 async function loadPropertyBankConnection({
@@ -710,682 +558,6 @@ function groupPlaidConnectionsByItem(
   });
 
   return Array.from(groups.values());
-}
-
-async function updatePlaidConnectionGroup({
-  connection,
-  lastSyncedAt,
-  syncedEndDate,
-  syncedStartDate,
-  status,
-  updatedAt
-}: {
-  connection: PropertyBankConnectionRow;
-  lastSyncedAt?: string;
-  syncedEndDate?: string;
-  syncedStartDate?: string;
-  status: "active" | "disconnected";
-  updatedAt: string;
-}) {
-  const supabase = createServerSupabaseClient();
-  const shouldScopeSyncMetadataToAccount = Boolean(
-    lastSyncedAt || syncedStartDate || syncedEndDate
-  );
-  const updatePayload: {
-    last_synced_at?: string;
-    raw_transactions_synced_end_date?: string;
-    raw_transactions_synced_start_date?: string;
-    status: "active" | "disconnected";
-    updated_at: string;
-  } = {
-    status,
-    updated_at: updatedAt
-  };
-
-  if (lastSyncedAt) {
-    updatePayload.last_synced_at = lastSyncedAt;
-  }
-
-  if (syncedStartDate) {
-    updatePayload.raw_transactions_synced_start_date = syncedStartDate;
-  }
-
-  if (syncedEndDate) {
-    updatePayload.raw_transactions_synced_end_date = syncedEndDate;
-  }
-
-  let query = supabase
-    .from("real_estate_bank_connections")
-    .update(updatePayload)
-    .eq("provider", "plaid");
-
-  if (connection.provider_item_id) {
-    query = query.eq("provider_item_id", connection.provider_item_id);
-  } else {
-    query = query.eq("access_token", connection.access_token);
-  }
-
-  if (shouldScopeSyncMetadataToAccount) {
-    query = query.eq("account_id", connection.account_id);
-  }
-
-  const { error } = await query;
-
-  if (error) {
-    throw new Error(`Could not update Plaid connection status: ${error.message}`);
-  }
-}
-
-function getRawProviderItemId(
-  connection: Pick<PropertyBankConnectionRow, "account_id" | "provider_item_id">
-): string {
-  return connection.provider_item_id?.trim() || `legacy:${connection.account_id}`;
-}
-
-function getRawBankTransactionKey({
-  provider,
-  providerAccountId,
-  providerItemId,
-  providerTransactionId
-}: {
-  provider: "plaid";
-  providerAccountId: string;
-  providerItemId: string;
-  providerTransactionId: string;
-}): string {
-  return [
-    provider,
-    providerItemId,
-    providerAccountId,
-    providerTransactionId
-  ].join("|");
-}
-
-function getRawBankTransactionKeyForConnection(
-  connection: PropertyBankConnectionRow,
-  transaction: BankTransaction
-): string {
-  return getRawBankTransactionKey({
-    provider: "plaid",
-    providerAccountId: connection.account_id,
-    providerItemId: getRawProviderItemId(connection),
-    providerTransactionId: transaction.id
-  });
-}
-
-function getRawBankTransactionKeyForRow(row: RawBankTransactionRow): string {
-  return getRawBankTransactionKey({
-    provider: row.provider,
-    providerAccountId: row.provider_account_id,
-    providerItemId: row.provider_item_id,
-    providerTransactionId: row.provider_transaction_id
-  });
-}
-
-function buildRawBankTransactionRow({
-  connection,
-  syncedAt,
-  transaction
-}: {
-  connection: PropertyBankConnectionRow;
-  syncedAt: string;
-  transaction: BankTransaction;
-}) {
-  return {
-    provider: "plaid",
-    provider_item_id: getRawProviderItemId(connection),
-    provider_account_id: connection.account_id,
-    provider_transaction_id: transaction.id,
-    bank_connection_id: connection.id,
-    account_name: transaction.accountName,
-    posted_at: transaction.postedAt,
-    title: transaction.title,
-    description: transaction.description,
-    memo: transaction.memo || null,
-    amount: transaction.amount,
-    direction: transaction.direction,
-    synced_at: syncedAt,
-    updated_at: syncedAt
-  };
-}
-
-function mapRawBankTransactionToBankTransaction(
-  row: RawBankTransactionRow
-): BankTransaction {
-  return {
-    id: row.provider_transaction_id,
-    connectionId: row.bank_connection_id ?? `raw:${row.id}`,
-    providerItemId: row.provider_item_id,
-    rawBankTransactionId: row.id,
-    postedAt: row.posted_at,
-    title: row.title,
-    memo: row.memo ?? "",
-    description: row.description,
-    amount: Number(row.amount),
-    direction: row.direction,
-    accountId: row.provider_account_id,
-    accountName: row.account_name
-  };
-}
-
-function hasFreshRawBankTransactionCoverage({
-  connection,
-  endDate,
-  now,
-  startDate
-}: {
-  connection: PropertyBankConnectionRow;
-  endDate: string;
-  now: Date;
-  startDate: string;
-}): boolean {
-  if (!connection.last_synced_at) {
-    return false;
-  }
-
-  const lastSyncedAt = new Date(connection.last_synced_at);
-
-  if (
-    !Number.isFinite(lastSyncedAt.getTime()) ||
-    now.getTime() - lastSyncedAt.getTime() > RAW_BANK_TRANSACTION_STALE_MS
-  ) {
-    return false;
-  }
-
-  return (
-    Boolean(connection.raw_transactions_synced_start_date) &&
-    Boolean(connection.raw_transactions_synced_end_date) &&
-    connection.raw_transactions_synced_start_date! <= startDate &&
-    connection.raw_transactions_synced_end_date! >= endDate
-  );
-}
-
-async function upsertRawBankTransactions({
-  connectionTransactions,
-  syncedAt
-}: {
-  connectionTransactions: Array<{
-    connection: PropertyBankConnectionRow;
-    transactions: BankTransaction[];
-  }>;
-  syncedAt: string;
-}): Promise<Map<string, RawBankTransactionRow>> {
-  const rowsByKey = new Map<string, ReturnType<typeof buildRawBankTransactionRow>>();
-
-  connectionTransactions.forEach(({ connection, transactions }) => {
-    transactions.forEach((transaction) => {
-      rowsByKey.set(
-        getRawBankTransactionKeyForConnection(connection, transaction),
-        buildRawBankTransactionRow({
-          connection,
-          syncedAt,
-          transaction
-        })
-      );
-    });
-  });
-
-  const rows = Array.from(rowsByKey.values());
-
-  if (rows.length === 0) {
-    return new Map();
-  }
-
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("real_estate_raw_bank_transactions")
-    .upsert(rows, {
-      onConflict:
-        "provider,provider_item_id,provider_account_id,provider_transaction_id"
-    })
-    .select(
-      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction"
-    );
-
-  if (error) {
-    throw new Error(`Could not save raw bank transactions: ${error.message}`);
-  }
-
-  return new Map(
-    ((data ?? []) as RawBankTransactionRow[]).map((row) => [
-      getRawBankTransactionKeyForRow(row),
-      row
-    ])
-  );
-}
-
-async function fetchLiveConnectedPropertyBankTransactions({
-  connections,
-  startDate,
-  endDate,
-  expectedRentAmount
-}: {
-  connections: PropertyBankConnectionRow[];
-  startDate: string;
-  endDate: string;
-  expectedRentAmount?: number;
-}) {
-  const transactionGroups = await Promise.all(
-    connections.map((connection) => {
-      if (connection.provider !== "plaid") {
-        throw new Error(`Unsupported bank connection provider: ${connection.provider}.`);
-      }
-
-      return fetchBankTransactions({
-        startDate,
-        endDate,
-        expectedRentAmount,
-        plaidAccessToken: connection.access_token,
-        plaidAccountId: connection.account_id,
-        plaidAccountName: connection.account_name,
-        plaidProviderItemId: getRawProviderItemId(connection),
-        bankConnectionId: connection.id,
-        bankProvider: "plaid"
-      });
-    })
-  );
-
-  return {
-    provider: transactionGroups.find((group) => group.provider === "plaid")?.provider ?? "plaid",
-    transactions: transactionGroups.flatMap((group) => group.transactions)
-  };
-}
-
-async function syncPlaidRawBankTransactionsForConnections({
-  connections,
-  endDate,
-  expectedRentAmount,
-  startDate,
-  syncedAt
-}: {
-  connections: PropertyBankConnectionRow[];
-  endDate: string;
-  expectedRentAmount?: number;
-  startDate: string;
-  syncedAt: string;
-}): Promise<{
-  disconnectedItemKeys: string[];
-  fetchedCount: number;
-}> {
-  const disconnectedItemKeys = new Set<string>();
-  const connectionsToFetch = getUniquePlaidAccountConnections(connections);
-  const connectionTransactions = await Promise.all(
-    connectionsToFetch.map(async (connection) => {
-      try {
-        const result = await fetchLiveConnectedPropertyBankTransactions({
-          connections: [connection],
-          endDate,
-          expectedRentAmount,
-          startDate
-        });
-
-        return {
-          connection,
-          transactions: result.transactions
-        };
-      } catch (error) {
-        if (error instanceof PlaidItemDisconnectedError) {
-          await updatePlaidConnectionGroup({
-            connection,
-            status: "disconnected",
-            updatedAt: syncedAt
-          });
-          disconnectedItemKeys.add(getPlaidItemGroupKey(connection));
-
-          return null;
-        }
-
-        throw error;
-      }
-    })
-  );
-  const successfulConnectionTransactions = connectionTransactions.filter(
-    (
-      group
-    ): group is {
-      connection: PropertyBankConnectionRow;
-      transactions: BankTransaction[];
-    } => Boolean(group)
-  );
-
-  await upsertRawBankTransactions({
-    connectionTransactions: successfulConnectionTransactions,
-    syncedAt
-  });
-
-  await Promise.all(
-    successfulConnectionTransactions.map(({ connection }) =>
-      updatePlaidConnectionGroup({
-        connection,
-        lastSyncedAt: syncedAt,
-        syncedEndDate: endDate,
-        syncedStartDate: startDate,
-        status: "active",
-        updatedAt: syncedAt
-      })
-    )
-  );
-
-  return {
-    disconnectedItemKeys: Array.from(disconnectedItemKeys),
-    fetchedCount: successfulConnectionTransactions.reduce(
-      (count, group) => count + group.transactions.length,
-      0
-    )
-  };
-}
-
-async function loadRawBankTransactionsForConnections({
-  connections,
-  endDate,
-  startDate
-}: {
-  connections: PropertyBankConnectionRow[];
-  endDate: string;
-  startDate: string;
-}): Promise<BankTransaction[]> {
-  const connectionKeys = new Set(
-    connections.map((connection) =>
-      getRawBankTransactionKey({
-        provider: "plaid",
-        providerAccountId: connection.account_id,
-        providerItemId: getRawProviderItemId(connection),
-        providerTransactionId: ""
-      })
-    )
-  );
-
-  if (connectionKeys.size === 0) {
-    return [];
-  }
-
-  const providerItemIds = Array.from(
-    new Set(connections.map((connection) => getRawProviderItemId(connection)))
-  );
-  const providerAccountIds = Array.from(
-    new Set(connections.map((connection) => connection.account_id))
-  );
-  const supabase = createServerSupabaseClient();
-  const query = supabase
-    .from("real_estate_raw_bank_transactions")
-    .select(
-      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction",
-      { count: "exact" }
-    )
-    .eq("provider", "plaid")
-    .in("provider_item_id", providerItemIds)
-    .in("provider_account_id", providerAccountIds)
-    .gte("posted_at", startDate)
-    .lte("posted_at", endDate)
-    .order("posted_at", { ascending: false })
-    .order("created_at", { ascending: false })
-    .order("id");
-  const data = await readAllRows(query, "Could not load raw bank transactions");
-
-  return ((data ?? []) as RawBankTransactionRow[])
-    .filter((row) =>
-      connectionKeys.has(
-        getRawBankTransactionKey({
-          provider: row.provider,
-          providerAccountId: row.provider_account_id,
-          providerItemId: row.provider_item_id,
-          providerTransactionId: ""
-        })
-      )
-    )
-    .map(mapRawBankTransactionToBankTransaction);
-}
-
-async function loadRawBankTransaction(
-  rawBankTransactionId: string
-): Promise<BankTransaction | null> {
-  if (!rawBankTransactionId) {
-    return null;
-  }
-
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("real_estate_raw_bank_transactions")
-    .select(
-      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction"
-    )
-    .eq("id", rawBankTransactionId)
-    .single();
-
-  if (error) {
-    if (error.code === "PGRST116") {
-      return null;
-    }
-
-    throw new Error(`Could not load raw bank transaction: ${error.message}`);
-  }
-
-  return mapRawBankTransactionToBankTransaction(data as RawBankTransactionRow);
-}
-
-async function fetchConnectedPropertyBankTransactions({
-  connections,
-  startDate,
-  endDate,
-  expectedRentAmount
-}: {
-  connections: PropertyBankConnectionRow[];
-  startDate: string;
-  endDate: string;
-  expectedRentAmount?: number;
-}) {
-  const now = new Date();
-  const connectionsNeedingRefresh = connections.filter(
-    (connection) =>
-      connection.provider === "plaid" &&
-      !hasFreshRawBankTransactionCoverage({
-        connection,
-        endDate,
-        now,
-        startDate
-      })
-  );
-  let usableConnections = connections;
-
-  if (connectionsNeedingRefresh.length > 0) {
-    const syncResult = await syncPlaidRawBankTransactionsForConnections({
-      connections: connectionsNeedingRefresh,
-      endDate,
-      expectedRentAmount,
-      startDate,
-      syncedAt: now.toISOString()
-    });
-    const disconnectedItemKeys = new Set(syncResult.disconnectedItemKeys);
-
-    usableConnections = connections.filter(
-      (connection) => !disconnectedItemKeys.has(getPlaidItemGroupKey(connection))
-    );
-  }
-
-  return {
-    provider: "plaid" as const,
-    transactions: await loadRawBankTransactionsForConnections({
-      connections: usableConnections,
-      endDate,
-      startDate
-    })
-  };
-}
-
-async function fetchPropertyBankTransactions({
-  assetId,
-  startDate,
-  endDate,
-  expectedRentAmount
-}: {
-  assetId: string;
-  startDate: string;
-  endDate: string;
-  expectedRentAmount?: number;
-}) {
-  const connections = await loadPropertyBankConnections(assetId);
-
-  if (connections.length === 0) {
-    return null;
-  }
-
-  return fetchConnectedPropertyBankTransactions({
-    connections,
-    endDate,
-    expectedRentAmount,
-    startDate
-  });
-}
-
-function getLedgerBankConnectionId(transaction: BankTransaction): string | null {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    transaction.connectionId
-  )
-    ? transaction.connectionId
-    : null;
-}
-
-async function ignoreOtherPendingRowsForClaimedRawTransaction({
-  assetId,
-  classification,
-  description,
-  direction,
-  rawBankTransactionId,
-  updatedAt
-}: {
-  assetId: string;
-  classification: RealEstateTransactionClassification;
-  description?: string | null;
-  direction: "credit" | "debit";
-  rawBankTransactionId: string | null | undefined;
-  updatedAt: string;
-}): Promise<string[]> {
-  if (
-    !rawBankTransactionId ||
-    !isRawBankTransactionClaimingClassification(classification)
-  ) {
-    return [];
-  }
-
-  const cleanedDescription = description?.trim() || null;
-  const updateValues: {
-    category: null;
-    classification: "ignored";
-    description?: string;
-    note: null;
-    updated_at: string;
-  } = {
-    category: null,
-    classification: "ignored",
-    note: null,
-    updated_at: updatedAt
-  };
-
-  if (cleanedDescription) {
-    updateValues.description = cleanedDescription;
-  }
-
-  const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("real_estate_property_transactions")
-    .update(updateValues)
-    .eq("raw_bank_transaction_id", rawBankTransactionId)
-    .neq("asset_id", assetId)
-    .eq("direction", direction)
-    .is("classification", null)
-    .select("asset_id");
-
-  if (error) {
-    throw new Error(`Could not ignore shared pending transactions: ${error.message}`);
-  }
-
-  return Array.from(
-    new Set(((data ?? []) as Array<{ asset_id: string }>).map((row) => row.asset_id))
-  );
-}
-
-function buildPropertyTransactionLedgerRow({
-  assetId,
-  category,
-  classification,
-  description,
-  note,
-  provider,
-  rentPeriodMonth,
-  transaction,
-  updatedAt
-}: {
-  assetId: string;
-  category: RealEstateExpenseCategory | null;
-  classification: RealEstateTransactionClassification | null;
-  description?: string | null;
-  note: string | null;
-  provider: BankTransactionProviderName;
-  rentPeriodMonth: string | null;
-  transaction: BankTransaction;
-  updatedAt: string;
-}) {
-  return {
-    asset_id: assetId,
-    raw_bank_transaction_id: transaction.rawBankTransactionId ?? null,
-    bank_connection_id: getLedgerBankConnectionId(transaction),
-    provider,
-    provider_transaction_id: transaction.id,
-    account_id: transaction.accountId,
-    account_name: transaction.accountName,
-    posted_at: transaction.postedAt,
-    description: description || transaction.description,
-    original_description: transaction.description,
-    memo: transaction.memo || null,
-    amount: transaction.amount,
-    direction: transaction.direction,
-    classification,
-    category,
-    rent_period_month: rentPeriodMonth,
-    note,
-    updated_at: updatedAt
-  };
-}
-
-type PropertyTransactionLedgerUpsertRow = ReturnType<
-  typeof buildPropertyTransactionLedgerRow
->;
-
-async function upsertPropertyTransactionLedgerRows(
-  rows: PropertyTransactionLedgerUpsertRow[],
-  errorContext: string
-) {
-  if (rows.length === 0) {
-    return;
-  }
-
-  const supabase = createServerSupabaseClient();
-  const rawRows = rows.filter((row) => row.raw_bank_transaction_id);
-  const legacyRows = rows.filter((row) => !row.raw_bank_transaction_id);
-
-  if (rawRows.length > 0) {
-    const { error } = await supabase
-      .from("real_estate_property_transactions")
-      .upsert(rawRows, {
-        onConflict: "asset_id,raw_bank_transaction_id"
-      });
-
-    if (error) {
-      throw new Error(getLedgerWriteErrorMessage(errorContext, error));
-    }
-  }
-
-  if (legacyRows.length > 0) {
-    const { error } = await supabase
-      .from("real_estate_property_transactions")
-      .upsert(legacyRows, {
-        onConflict: "asset_id,provider,account_id,provider_transaction_id"
-      });
-
-    if (error) {
-      throw new Error(`${errorContext}: ${error.message}`);
-    }
-  }
 }
 
 async function syncRecentPlaidTransactions({
@@ -2566,7 +1738,7 @@ export async function classifyRentCreditTransaction(
         matchMonth,
         RENT_TRANSACTION_SEARCH_BUFFER_DAYS
       );
-      const result = await fetchPropertyBankTransactions({
+      const result = await fetchPropertyConnectedBankTransactions({
         assetId,
         startDate,
         endDate
@@ -2914,7 +2086,7 @@ export async function classifyPropertyTransaction(
 
     if (!transaction) {
       const { startDate, endDate } = getMonthRange(reviewMonth);
-      const result = await fetchPropertyBankTransactions({
+      const result = await fetchPropertyConnectedBankTransactions({
         assetId,
         startDate,
         endDate
@@ -3017,7 +2189,7 @@ export async function bulkClassifyPropertyTransactions(
         return fetchedResult;
       }
 
-      fetchedResult = await fetchPropertyBankTransactions({
+      fetchedResult = await fetchPropertyConnectedBankTransactions({
         assetId,
         startDate,
         endDate
@@ -3483,20 +2655,9 @@ export async function unclassifyPropertyTransaction(formData: FormData) {
     throw new Error(`Could not load transaction: ${loadError.message}`);
   }
 
-  const transactionRow = transaction as {
-    direction: "credit" | "debit";
-    posted_at: string;
-    rent_period_month: string | null;
-  };
-  const direction = transactionRow.direction;
-  const reviewMonth =
-    direction === "credit"
-      ? (transactionRow.rent_period_month ?? transactionRow.posted_at)
-      : transactionRow.posted_at;
-
   await assertMonthlyReviewIsOpen({
     assetId,
-    reviewMonth: `${reviewMonth.slice(0, 7)}-01`
+    reviewMonth: getPropertyTransactionReviewMonth(transaction)
   });
 
   const { error } = await supabase

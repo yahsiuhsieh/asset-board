@@ -18,6 +18,7 @@ import {
   type RealEstateMonthlyDataCoverageAssessment
 } from "@/lib/real-estate-data-coverage";
 import {
+  getTransactionReviewMonth,
   getMonthlyReviewAssessment,
   RENT_TRANSACTION_SEARCH_BUFFER_DAYS
 } from "@/lib/real-estate-monthly-review";
@@ -53,7 +54,7 @@ interface PropertyRentMatchRow {
   rent_match_tolerance: string | number;
 }
 
-interface PropertyBankConnectionRow {
+export interface PropertyBankConnectionRow {
   id: string;
   provider: string;
   access_token: string;
@@ -91,6 +92,9 @@ interface PropertyTransactionClassificationRow {
   account_name?: string;
 }
 
+const rawBankTransactionColumns =
+  "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction";
+
 interface RawBankTransactionRow {
   id: string;
   provider: "plaid";
@@ -107,7 +111,7 @@ interface RawBankTransactionRow {
   direction: "credit" | "debit";
 }
 
-interface PropertyTransactionReviewOwnerRow {
+export interface PropertyTransactionReviewOwnerRow {
   asset_id: string;
   direction: "credit" | "debit";
   posted_at: string;
@@ -446,7 +450,7 @@ export async function isMonthlyReviewClosed({
   return Boolean((data as { closed_at: string | null } | null)?.closed_at);
 }
 
-async function assertMonthlyReviewIsOpen({
+export async function assertMonthlyReviewIsOpen({
   assetId,
   reviewMonth
 }: {
@@ -458,21 +462,21 @@ async function assertMonthlyReviewIsOpen({
   }
 }
 
-function getPropertyTransactionReviewMonth(
+export function getPropertyTransactionReviewMonth(
   transaction: Pick<
     PropertyTransactionReviewOwnerRow,
     "direction" | "posted_at" | "rent_period_month"
   >
 ): string {
-  const reviewDate =
-    transaction.direction === "credit"
-      ? (transaction.rent_period_month ?? transaction.posted_at)
-      : transaction.posted_at;
-
-  return `${reviewDate.slice(0, 7)}-01`;
+  const month = getTransactionReviewMonth({
+    direction: transaction.direction,
+    postedAt: transaction.posted_at,
+    rentPeriodMonth: transaction.rent_period_month
+  });
+  return `${month}-01`;
 }
 
-async function assertPropertyTransactionOwnerReviewIsOpen(
+export async function assertPropertyTransactionOwnerReviewIsOpen(
   transaction: PropertyTransactionReviewOwnerRow
 ) {
   await assertMonthlyReviewIsOpen({
@@ -481,7 +485,7 @@ async function assertPropertyTransactionOwnerReviewIsOpen(
   });
 }
 
-async function assertRawBankTransactionCanBeClassified({
+export async function assertRawBankTransactionCanBeClassified({
   classification,
   rawBankTransactionId,
   targetAssetId
@@ -523,7 +527,7 @@ async function assertRawBankTransactionCanBeClassified({
   }
 }
 
-async function updatePlaidConnectionGroup({
+export async function updatePlaidConnectionGroup({
   connection,
   lastSyncedAt,
   syncedEndDate,
@@ -625,9 +629,7 @@ async function upsertRawBankTransactions({
       onConflict:
         "provider,provider_item_id,provider_account_id,provider_transaction_id"
     })
-    .select(
-      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction"
-    );
+    .select(rawBankTransactionColumns);
 
   if (error) {
     throw new Error(`Could not save raw bank transactions: ${error.message}`);
@@ -679,7 +681,7 @@ async function fetchLiveConnectedPropertyBankTransactions({
   };
 }
 
-async function syncPlaidRawBankTransactionsForConnections({
+export async function syncPlaidRawBankTransactionsForConnections({
   connections,
   endDate,
   expectedRentAmount,
@@ -763,6 +765,31 @@ async function syncPlaidRawBankTransactionsForConnections({
   };
 }
 
+export async function loadRawBankTransaction(
+  rawBankTransactionId: string
+): Promise<BankTransaction | null> {
+  if (!rawBankTransactionId) {
+    return null;
+  }
+
+  const supabase = createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("real_estate_raw_bank_transactions")
+    .select(rawBankTransactionColumns)
+    .eq("id", rawBankTransactionId)
+    .single();
+
+  if (error) {
+    if (error.code === "PGRST116") {
+      return null;
+    }
+
+    throw new Error(`Could not load raw bank transaction: ${error.message}`);
+  }
+
+  return mapRawBankTransactionToBankTransaction(data as RawBankTransactionRow);
+}
+
 async function loadRawBankTransactionsForConnections({
   connections,
   endDate,
@@ -796,10 +823,7 @@ async function loadRawBankTransactionsForConnections({
   const supabase = createServerSupabaseClient();
   const query = supabase
     .from("real_estate_raw_bank_transactions")
-    .select(
-      "id, provider, provider_item_id, provider_account_id, provider_transaction_id, bank_connection_id, account_name, posted_at, title, description, memo, amount, direction",
-      { count: "exact" }
-    )
+    .select(rawBankTransactionColumns, { count: "exact" })
     .eq("provider", "plaid")
     .in("provider_item_id", providerItemIds)
     .in("provider_account_id", providerAccountIds)
@@ -873,7 +897,7 @@ async function fetchConnectedPropertyBankTransactions({
   };
 }
 
-async function fetchPropertyConnectedBankTransactions({
+export async function fetchPropertyConnectedBankTransactions({
   assetId,
   startDate,
   endDate,
@@ -1130,7 +1154,7 @@ async function ignoreSourcePendingTransactionsClaimedByOtherAssets({
   return updatedCount;
 }
 
-async function ignoreOtherPendingRowsForClaimedRawTransaction({
+export async function ignoreOtherPendingRowsForClaimedRawTransaction({
   assetId,
   classification,
   description,
@@ -1286,7 +1310,7 @@ async function ignoreUnreviewedRentCreditsClaimedByOtherAssets({
   return ignoredRows.length;
 }
 
-function buildPropertyTransactionLedgerRow({
+export function buildPropertyTransactionLedgerRow({
   assetId,
   category,
   classification,
@@ -1329,11 +1353,11 @@ function buildPropertyTransactionLedgerRow({
   };
 }
 
-type PropertyTransactionLedgerUpsertRow = ReturnType<
+export type PropertyTransactionLedgerUpsertRow = ReturnType<
   typeof buildPropertyTransactionLedgerRow
 >;
 
-async function upsertPropertyTransactionLedgerRows(
+export async function upsertPropertyTransactionLedgerRows(
   rows: PropertyTransactionLedgerUpsertRow[],
   errorContext: string
 ) {

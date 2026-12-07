@@ -15,7 +15,7 @@ import {
 } from "@/app/actions/real-estate";
 import { Button } from "@/components/ui/button";
 import {
-  getRentRecognitionMonth,
+  getTransactionReviewMonth,
   RENT_TRANSACTION_SEARCH_BUFFER_DAYS
 } from "@/lib/real-estate-monthly-review";
 import { cn } from "@/lib/utils";
@@ -330,7 +330,7 @@ function ClassifiedRentTransactionList({
                 {transaction.accountName} · {transaction.postedAt}
               </p>
               <p className="mt-1 break-words text-muted-foreground">
-                Rental income · applies to {getRentRecognitionMonth(transaction)}
+                Rental income · applies to {getTransactionReviewMonth(transaction)}
               </p>
             </div>
             <p className="font-semibold tabular-nums md:justify-self-end md:text-right">
@@ -467,7 +467,7 @@ export function RentTransactionMatchPreview({
       (transaction) =>
         transaction.direction === "credit" &&
         transaction.classification == null &&
-        getRentRecognitionMonth(transaction) === selectedMatchMonth
+        getTransactionReviewMonth(transaction) === selectedMatchMonth
     )
     .map((transaction) => getStoredPendingRentMatch(transaction, property));
   const visibleMatches = [
@@ -488,13 +488,13 @@ export function RentTransactionMatchPreview({
     (transaction) =>
       transaction.direction === "credit" &&
       transaction.classification === "rental_income" &&
-      getRentRecognitionMonth(transaction) === selectedMatchMonth
+      getTransactionReviewMonth(transaction) === selectedMatchMonth
   );
   const ignoredReviewMonthTransactions = property.propertyTransactions.filter(
     (transaction) =>
       transaction.direction === "credit" &&
       transaction.classification === "ignored" &&
-      getRentRecognitionMonth(transaction) === selectedMatchMonth
+      getTransactionReviewMonth(transaction) === selectedMatchMonth
   );
   const shouldShowPreviewMessage =
     state.message && (!state.matchMonth || state.matchMonth === selectedMatchMonth);

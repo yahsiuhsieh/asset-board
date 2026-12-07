@@ -462,3 +462,64 @@ test("email renderer uses closed subject and final metrics for closed months", (
   assert.match(rendered.text, /Monthly Review Closed: 2026-06/);
   assert.match(rendered.text, /Rent received: \$1,800 \/ \$1,800/);
 });
+
+test("raw and legacy ledger writes retain their respective transaction identities", async () => {
+  const writes = [];
+  const service = await loadServiceModule({
+    onSupabase: () => ({
+      from(table) {
+        assert.equal(table, "real_estate_property_transactions");
+        return {
+          async upsert(rows, { onConflict }) {
+            writes.push({ ids: Array.from(rows, (row) => row.provider_transaction_id), onConflict });
+            return { error: null };
+          }
+        };
+      }
+    })
+  });
+  await service.upsertPropertyTransactionLedgerRows([
+    { provider_transaction_id: "raw-payment", raw_bank_transaction_id: "raw-id" },
+    { provider_transaction_id: "legacy-payment", raw_bank_transaction_id: null }
+  ], "Could not save rent credit");
+  assert.deepEqual(writes, [
+    { ids: ["raw-payment"], onConflict: "asset_id,raw_bank_transaction_id" },
+    { ids: ["legacy-payment"], onConflict: "asset_id,provider,account_id,provider_transaction_id" }
+  ]);
+});
+
+test("a stored raw transaction without a connection keeps its identity in the ledger", async () => {
+  const raw = {
+    id: "raw-id", provider: "plaid", provider_item_id: "item", provider_account_id: "checking",
+    provider_transaction_id: "payment", bank_connection_id: null, account_name: "Checking",
+    posted_at: "2026-12-28", title: "Rent", description: "January rent", memo: null,
+    amount: "1200.50", direction: "credit"
+  };
+  const service = await loadServiceModule({
+    onSupabase: () => ({
+      from(table) {
+        assert.equal(table, "real_estate_raw_bank_transactions");
+        return {
+          select() { return this; },
+          eq(column, value) {
+            assert.equal(column, "id");
+            assert.equal(value, raw.id);
+            return this;
+          },
+          single: async () => ({ data: raw, error: null })
+        };
+      }
+    })
+  });
+  const transaction = await service.loadRawBankTransaction(raw.id);
+  const row = service.buildPropertyTransactionLedgerRow({
+    assetId: "property", category: null, classification: "rental_income", note: null,
+    provider: "plaid", rentPeriodMonth: "2027-01-01", transaction, updatedAt: "2027-01-02"
+  });
+  assert.equal(row.raw_bank_transaction_id, raw.id);
+  assert.equal(row.provider_transaction_id, raw.provider_transaction_id);
+  assert.equal(row.bank_connection_id, null);
+  assert.equal(row.amount, 1200.5);
+  assert.equal(row.posted_at, "2026-12-28");
+  assert.equal(service.getPropertyTransactionReviewMonth(row), "2027-01-01");
+});

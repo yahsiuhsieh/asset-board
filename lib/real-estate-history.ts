@@ -4,7 +4,7 @@ import type {
   RealEstateMetricType,
   RealEstatePropertyTransaction
 } from "@/types/wealth";
-import { getRentRecognitionMonth } from "@/lib/real-estate-monthly-review";
+import { getTransactionReviewMonth } from "@/lib/real-estate-monthly-review";
 
 export const snapshotMetricLabels: Record<RealEstateMetricType, string> = {
   current_market_value: "Current Value",
@@ -94,7 +94,7 @@ export function getMonthlyRentSeries(
       continue;
     }
 
-    const month = getRentRecognitionMonth(transaction);
+    const month = getTransactionReviewMonth(transaction);
     transactionRentByMonth.set(
       month,
       (transactionRentByMonth.get(month) ?? 0) + transaction.amount

@@ -910,3 +910,10 @@ test("ledger writes identify only the single-owner constraint as an ownership co
   const unrelated = { code: "23505", message: 'duplicate key value violates unique constraint "another_index"' };
   assert.equal(ownershipHelpers.getLedgerWriteErrorMessage(context, unrelated), context + ": " + unrelated.message);
 });
+
+test("the review month uses the rent period for credits and the posting month for debits", () => {
+  const payment = { postedAt: "2026-12-28", rentPeriodMonth: "2027-01-01" };
+  assert.equal(helpers.getTransactionReviewMonth({ ...payment, direction: "credit" }), "2027-01");
+  assert.equal(helpers.getTransactionReviewMonth({ ...payment, direction: "debit" }), "2026-12");
+  assert.equal(helpers.getTransactionReviewMonth({ ...payment, direction: "credit", rentPeriodMonth: null }), "2026-12");
+});

@@ -1,52 +1,31 @@
-# Browser Verification
+# Browser verification
 
-AssetBoard has a small Playwright smoke suite for browser and mobile checks. The suite uses `ASSETBOARD_E2E_FIXTURES=1`, which serves deterministic real estate fixture data from the app server instead of Supabase, Plaid, RentCast, or Mapbox.
+Use local fixture mode to check the portfolio, property dashboard and annual export with predictable financial data. Page reads use fixture properties. Form submissions can still reach server actions and the configured database. Use an isolated development database for write tests.
 
-## Commands
+## Manual fixture check
 
-Install the test dependency and Chromium once:
+1. Follow the [local fixture setup](../README.md#run-locally-with-fixture-data) and sign in with the local site password.
+2. Open `/real-estate?annualReportYear=2026`. Check the $980,000 portfolio value, report controls and property cards.
+3. Open **Cedar Park Duplex**. Check the overview, performance trends, monthly review and financial details.
+4. Open `/real-estate/annual-report?year=2026`. Download the CSV and inspect its filename and contents.
+5. Open `/real-estate/rules`. Check the rule form without submitting it.
+6. Repeat navigation on a narrow viewport. Check the sidebar and look for horizontal scrolling on each page.
 
-```bash
-npm install
-npx playwright install chromium
-```
+Fixture properties have empty map coordinates and photo URLs. Keep the Mapbox token empty. Fixture mode is for local development and throws an error in production.
 
-Run the smoke suite:
+## Automated checks
 
-```bash
-npm run test:e2e
-```
+The [Playwright configuration](../playwright.config.ts) runs the [smoke tests](../tests/e2e/real-estate-smoke.spec.ts) on desktop Chromium and an emulated Pixel 5. The tests check portfolio-to-property navigation, the annual CSV download, sidebar navigation and the rules page.
 
-Debug visually:
+**Current login limitation.** The smoke suite opens protected pages in a new browser context. It has no login step or saved session. With the site password gate active, the suite redirects to login before the protected-page assertions. Manual verification requires a separate signed-in session.
 
-```bash
-npm run test:e2e:headed
-npm run test:e2e:ui
-```
+Install the project dependencies with `npm ci`. If the Chromium binary is missing, run `npx playwright install chromium` using the installed Playwright package. This downloads a browser to Playwright's shared cache.
 
-Run the full browser verification gate:
+| Command | Effect |
+| --- | --- |
+| `npm run test:e2e` | Starts a fixture development server on port 3100 and runs both projects. The port must be free. |
+| `npm run test:e2e:headed` | Runs with a visible browser. |
+| `npm run test:e2e:ui` | Opens the Playwright test UI. |
+| `npm run verify:browser` | Runs lint, a production build and the smoke suite in sequence. |
 
-```bash
-npm run verify:browser
-```
-
-By default Playwright starts the app at `http://127.0.0.1:3100` with fixture mode enabled. To test against an existing server, start it with the same fixture environment and pass `PLAYWRIGHT_BASE_URL`:
-
-```bash
-ASSETBOARD_E2E_FIXTURES=1 PROPERTY_VALUATION_PROVIDER=mock BANK_TRANSACTION_PROVIDER=mock npm run dev -- --hostname 127.0.0.1 --port 3100
-PLAYWRIGHT_BASE_URL=http://127.0.0.1:3100 npm run test:e2e
-```
-
-## Manual Checklist
-
-- Desktop portfolio: open `/real-estate?annualReportYear=2026`, verify metrics, property cards, report actions, and no horizontal page overflow.
-- Mobile portfolio: repeat the same route using a narrow viewport, then open and close the sidebar.
-- Property detail: open Cedar Park Duplex, verify key metrics, performance trends, monthly review, financial details, location, and photo sections.
-- Annual report: open `/real-estate/annual-report?year=2026`, verify the report preview and download the CSV.
-- Rules: open `/real-estate/rules`, verify the create form and existing fixture rules render without submitting actions.
-
-## Fixture Safety
-
-- `ASSETBOARD_E2E_FIXTURES=1` is guarded and throws in production.
-- The fixture data uses `provider: "plaid"` ledger rows so annual report quality checks do not fail on mock ledger blockers.
-- The fixture uses null coordinates and null signed photo URLs to avoid live Mapbox or Supabase Storage requests during browser tests.
+To use an existing local fixture server, set `PLAYWRIGHT_BASE_URL` to its origin when running the tests. In that mode Playwright leaves server configuration to the operator. Configure the server with fixture mode, mock bank and valuation providers, an empty Mapbox token and the local site password. The same login limitation applies.

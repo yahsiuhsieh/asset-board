@@ -93,10 +93,13 @@ export function getPostedMonth(transaction: RealEstatePropertyTransaction): stri
   return transaction.postedAt.slice(0, 7);
 }
 
-export function getRentRecognitionMonth(
-  transaction: RealEstatePropertyTransaction
+export function getTransactionReviewMonth(
+  transaction: Pick<RealEstatePropertyTransaction, "direction" | "postedAt" | "rentPeriodMonth">
 ): string {
-  return (transaction.rentPeriodMonth ?? transaction.postedAt).slice(0, 7);
+  const date = transaction.direction === "credit"
+    ? transaction.rentPeriodMonth ?? transaction.postedAt
+    : transaction.postedAt;
+  return date.slice(0, 7);
 }
 
 export function getRentalIncomeTransactionsForReviewMonth(
@@ -109,7 +112,7 @@ export function getRentalIncomeTransactionsForReviewMonth(
     (transaction) =>
       transaction.classification === "rental_income" &&
       transaction.direction === "credit" &&
-      getRentRecognitionMonth(transaction) === reviewMonth
+      getTransactionReviewMonth(transaction) === reviewMonth
   );
 }
 
@@ -176,7 +179,7 @@ export function getMonthlyReviewAssessment(
   const reviewMonthRentCreditTransactions = property.propertyTransactions.filter(
     (transaction) =>
       transaction.direction === "credit" &&
-      getRentRecognitionMonth(transaction) === reviewMonth
+      getTransactionReviewMonth(transaction) === reviewMonth
   );
   const unclassifiedRentCreditCount = reviewMonthRentCreditTransactions.filter(
     (transaction) => transaction.classification == null

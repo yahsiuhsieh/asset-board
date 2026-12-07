@@ -10,7 +10,7 @@ import {
 } from "@/lib/real-estate-annual-period";
 import {
   getPropertyReviewMonths,
-  getRentRecognitionMonth,
+  getTransactionReviewMonth,
   normalizeReviewMonth
 } from "@/lib/real-estate-monthly-review";
 
@@ -172,12 +172,12 @@ export function getPropertyAnnualQualityResult(
           transaction.classification === "rental_income" &&
           transaction.direction === "credit" &&
           isMonthInAnnualReportPeriod({
-            month: getRentRecognitionMonth(transaction),
+            month: getTransactionReviewMonth(transaction),
             throughMonth: normalizedThroughMonth,
             year
           })
       )
-      .map(getRentRecognitionMonth)
+      .map(getTransactionReviewMonth)
   );
   const expenses = transactions.filter(
     (transaction) => transaction.classification === "expense"
