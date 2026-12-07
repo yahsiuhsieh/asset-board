@@ -20,6 +20,7 @@ export interface MonthlyReviewAssessment {
   recordedExpenseCount: number;
   recordedExpenses: number;
   rentCollected: number;
+  rentVariance: { amount: number; message: string } | null;
   rentStatus: MonthlyReviewSubstatus;
   reviewMonth: string;
   reviewMonthDate: string;
@@ -161,6 +162,22 @@ export function getPropertyReviewMonths(
   });
 }
 
+function getRentVariance(collected: number, target: number): MonthlyReviewAssessment["rentVariance"] {
+  const cents = Math.round(collected * 100) - Math.round(target * 100);
+  if (cents === 0) return null;
+
+  const amount = cents / 100;
+  const value = Math.abs(amount).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: cents % 100 === 0 ? 0 : 2
+  });
+  return {
+    amount,
+    message: cents < 0 ? `Rent is ${value} below target.` : `Rent is ${value} above target.`
+  };
+}
+
 export function getMonthlyReviewAssessment(
   property: ReviewableProperty,
   month: string,
@@ -232,6 +249,7 @@ export function getMonthlyReviewAssessment(
       recordedExpenseTransactions.map((transaction) => Math.abs(transaction.amount))
     ),
     rentCollected,
+    rentVariance: rentRequired ? getRentVariance(rentCollected, targetRent) : null,
     rentStatus,
     reviewMonth,
     reviewMonthDate,

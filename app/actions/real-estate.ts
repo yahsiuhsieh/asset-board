@@ -27,6 +27,7 @@ import {
 } from "@/lib/real-estate-monthly-review";
 import {
   closeRealEstateMonthlyReview,
+  assignPropertyExpense,
   assertMonthlyReviewIsOpen,
   assertPropertyTransactionOwnerReviewIsOpen,
   assertRawBankTransactionCanBeClassified,
@@ -1962,18 +1963,31 @@ export async function classifyPropertyTransaction(
     const rawBankTransactionId = readText(formData, "rawBankTransactionId");
     const recordedTransactionId = readText(formData, "recordedTransactionId");
     const reviewMonth = readMonthStart(formData, "reviewMonth");
-    const targetAssetId = readText(formData, "targetAssetId") || assetId;
     const classification = readTransactionClassification(formData);
+    const targetAssetId = classification === "expense"
+      ? readText(formData, "targetAssetId") || assetId
+      : assetId;
     const category = classification === "expense" ? readExpenseCategory(formData) : null;
     const note = readText(formData, "note") || null;
 
     await assertMonthlyReviewIsOpen({ assetId, reviewMonth });
 
-    if (targetAssetId !== assetId) {
-      await assertMonthlyReviewIsOpen({
-        assetId: targetAssetId,
-        reviewMonth
+    if (targetAssetId !== assetId && category) {
+      let rawId = rawBankTransactionId;
+      if (!recordedTransactionId && !rawId && transactionId && connectionId) {
+        const result = await fetchPropertyConnectedBankTransactions({
+          assetId, ...getMonthRange(reviewMonth)
+        });
+        rawId = result?.transactions.find((item) =>
+          item.id === transactionId && item.connectionId === connectionId
+        )?.rawBankTransactionId ?? "";
+      }
+      const affected = await assignPropertyExpense({
+        assetId, targetAssetId, reviewMonth, rawBankTransactionId: rawId,
+        recordedTransactionId, category, note, description: null
       });
+      affected.forEach((id) => revalidatePropertyPages(id));
+      return successState("Expense recorded.");
     }
 
     if (
@@ -2006,11 +2020,9 @@ export async function classifyPropertyTransaction(
           description: string | null;
           raw_bank_transaction_id: string | null;
         };
-      const existingReviewMonth = getPropertyTransactionReviewMonth(
-        existingTransactionRow
-      );
-
-      await assertPropertyTransactionOwnerReviewIsOpen(existingTransactionRow);
+      if (getPropertyTransactionReviewMonth(existingTransactionRow) !== reviewMonth) {
+        return errorState("Select a debit posted in the review month.");
+      }
 
       if (existingTransactionRow.raw_bank_transaction_id) {
         await assertRawBankTransactionCanBeClassified({
@@ -2020,19 +2032,9 @@ export async function classifyPropertyTransaction(
         });
       }
 
-      if (existingReviewMonth !== reviewMonth) {
-        if (targetAssetId !== assetId) {
-          await assertMonthlyReviewIsOpen({
-            assetId: targetAssetId,
-            reviewMonth: existingReviewMonth
-          });
-        }
-      }
-
       const { data, error } = await supabase
         .from("real_estate_property_transactions")
         .update({
-          asset_id: targetAssetId,
           category,
           classification,
           note,
@@ -2062,7 +2064,6 @@ export async function classifyPropertyTransaction(
         });
 
       revalidatePropertyPages(assetId);
-      revalidatePropertyPages(targetAssetId);
       cleanupAffectedAssetIds.forEach((affectedAssetId) => {
         revalidatePropertyPages(affectedAssetId);
       });
@@ -2103,7 +2104,7 @@ export async function classifyPropertyTransaction(
         ) ?? null;
     }
 
-    if (!transaction || transaction.direction !== "debit") {
+    if (!transaction || !isDebitTransactionInReviewMonth(transaction, reviewMonth)) {
       return errorState("That expense transaction could not be found.");
     }
 
@@ -2135,7 +2136,6 @@ export async function classifyPropertyTransaction(
       });
 
     revalidatePropertyPages(assetId);
-    revalidatePropertyPages(targetAssetId);
     cleanupAffectedAssetIds.forEach((affectedAssetId) => {
       revalidatePropertyPages(affectedAssetId);
     });

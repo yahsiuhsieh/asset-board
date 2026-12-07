@@ -1,3 +1,4 @@
+import { sendReportEmail, type ReportEmailContent, type ReportEmailSendResult } from "@/lib/report-email";
 import { getAnnualQualityIssueDisplay } from "@/lib/real-estate-annual-quality-display";
 import type { AnnualQualityIssue } from "@/lib/real-estate-annual-quality";
 
@@ -38,32 +39,8 @@ export interface SemiannualReportEmailSummary {
   year: string;
 }
 
-export interface SemiannualReportEmailRenderResult {
-  html: string;
-  subject: string;
-  text: string;
-}
-
-export type SemiannualReportEmailSendResult =
-  | {
-      html: string;
-      status: "dry_run" | "skipped";
-      subject: string;
-      text: string;
-      warning: string;
-    }
-  | {
-      id: string | null;
-      status: "sent";
-      subject: string;
-    }
-  | {
-      error: string;
-      html: string;
-      status: "failed";
-      subject: string;
-      text: string;
-    };
+export type SemiannualReportEmailRenderResult = ReportEmailContent;
+export type SemiannualReportEmailSendResult = ReportEmailSendResult;
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   currency: "USD",
@@ -324,15 +301,6 @@ export function renderSemiannualReportEmail(
   };
 }
 
-function getMissingEmailEnv(env: NodeJS.ProcessEnv): string[] {
-  return [
-    "RESEND_API_KEY",
-    "MONTHLY_REVIEW_NOTIFY_EMAIL_TO",
-    "MONTHLY_REVIEW_NOTIFY_EMAIL_FROM",
-    "ASSETBOARD_APP_URL"
-  ].filter((name) => !env[name]?.trim());
-}
-
 export async function sendSemiannualReportEmail({
   env = process.env,
   fetchImpl = fetch,
@@ -342,71 +310,11 @@ export async function sendSemiannualReportEmail({
   fetchImpl?: typeof fetch;
   summary: SemiannualReportEmailSummary;
 }): Promise<SemiannualReportEmailSendResult> {
-  const rendered = renderSemiannualReportEmail(summary);
-
-  if (summary.dryRun) {
-    return {
-      ...rendered,
-      status: "dry_run",
-      warning: "Dry run: email was not sent."
-    };
-  }
-
-  const missingEnv = getMissingEmailEnv(env);
-
-  if (missingEnv.length > 0) {
-    return {
-      ...rendered,
-      status: "skipped",
-      warning: `Email was not sent because env vars are missing: ${missingEnv.join(", ")}.`
-    };
-  }
-
-  try {
-    const response = await fetchImpl("https://api.resend.com/emails", {
-      body: JSON.stringify({
-        from: env.MONTHLY_REVIEW_NOTIFY_EMAIL_FROM,
-        html: rendered.html,
-        subject: rendered.subject,
-        text: rendered.text,
-        to: env.MONTHLY_REVIEW_NOTIFY_EMAIL_TO
-      }),
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      method: "POST"
-    });
-    const responseBody = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-      id?: string;
-      message?: string;
-    } | null;
-
-    if (!response.ok) {
-      return {
-        ...rendered,
-        error:
-          responseBody?.error?.message ??
-          responseBody?.message ??
-          `Resend request failed with status ${response.status}.`,
-        status: "failed"
-      };
-    }
-
-    return {
-      id: responseBody?.id ?? null,
-      status: "sent",
-      subject: rendered.subject
-    };
-  } catch (error) {
-    return {
-      ...rendered,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not send semiannual report email.",
-      status: "failed"
-    };
-  }
+  return sendReportEmail({
+    rendered: renderSemiannualReportEmail(summary),
+    dryRun: summary.dryRun,
+    env,
+    fetchImpl,
+    fallbackError: "Could not send semiannual report email."
+  });
 }

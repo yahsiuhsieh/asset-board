@@ -41,7 +41,9 @@ async function loadTsModule(relativePath, mocks = {}) {
 }
 
 const monthlyReviewHelpers = await loadTsModule("../lib/real-estate-monthly-review.ts");
-const emailHelpers = await loadTsModule("../lib/real-estate-monthly-review-email.ts");
+const emailHelpers = await loadTsModule("../lib/real-estate-monthly-review-email.ts", {
+  "@/lib/report-email": await loadTsModule("../lib/report-email.ts")
+});
 
 function createServiceMocks({
   coverageStatus = "complete",
@@ -522,4 +524,88 @@ test("a stored raw transaction without a connection keeps its identity in the le
   assert.equal(row.amount, 1200.5);
   assert.equal(row.posted_at, "2026-12-28");
   assert.equal(service.getPropertyTransactionReviewMonth(row), "2027-01-01");
+});
+
+test("closed months show the same rent variance in the assessment, job result, HTML and text email", async () => {
+  const job = await loadAutoReviewModule();
+  for (const [amount, difference, message] of [
+    [3507, -93, "Rent is $93 below target."],
+    [3600.25, 0.25, "Rent is $0.25 above target."],
+    [3600, 0, null]
+  ]) {
+    const asset = property({ monthlyRent: 3600, propertyTransactions: [transaction({ amount })] });
+    const assessment = monthlyReviewHelpers.getMonthlyReviewAssessment(asset, "2026-06", new Date("2026-07-05"));
+    assert.equal(assessment.isReadyToClose, true);
+    assert.equal(assessment.rentVariance?.amount ?? 0, difference);
+    assert.equal(assessment.rentVariance?.message ?? null, message);
+    const result = await job.runMonthlyRealEstateAutoReview({
+      reviewMonth: "2026-06",
+      dependencies: {
+        loadProperties: async () => [asset],
+        closeMonthlyReview: async () => closeResult({ assessment, status: "closed" }),
+        sendEmail: ({ summary }) => emailHelpers.sendMonthlyReviewEmail({ summary, env: {} })
+      }
+    });
+    assert.equal(result.properties[0].closed, true);
+    assert.equal(result.properties[0].rentVariance, assessment.rentVariance);
+    assert.equal(result.requiresReview, Boolean(message));
+    assert.equal(result.notification.subject, message ? "Monthly Review Needs Review: 2026-06" : "Monthly Review Closed: 2026-06");
+    for (const body of [result.notification.html, result.notification.text]) {
+      if (message) assert.ok(body.includes(message));
+      else assert.ok(!body.includes("Rent variance"));
+    }
+  }
+  const vacant = property({ rentalStatus: "vacant", propertyTransactions: [] });
+  assert.equal(monthlyReviewHelpers.getMonthlyReviewAssessment(vacant, "2026-06").rentVariance, null);
+});
+
+test("report delivery preserves previews and handles Resend responses without a live request", async () => {
+  const { sendReportEmail } = await loadTsModule("../lib/report-email.ts");
+  const rendered = { html: "<p>Monthly report</p>", text: "Monthly report", subject: "June report" };
+  const env = {
+    RESEND_API_KEY: "fixture", MONTHLY_REVIEW_NOTIFY_EMAIL_FROM: "from@example.test",
+    MONTHLY_REVIEW_NOTIFY_EMAIL_TO: "to@example.test", ASSETBOARD_APP_URL: "https://example.test"
+  };
+  const input = { rendered, dryRun: false, env, fallbackError: "Delivery failed." };
+  let calls = 0;
+  const fetchImpl = async (url, request) => {
+    calls++;
+    assert.equal(url, "https://api.resend.com/emails");
+    assert.deepEqual(JSON.parse(request.body), { ...rendered, from: env.MONTHLY_REVIEW_NOTIFY_EMAIL_FROM, to: env.MONTHLY_REVIEW_NOTIFY_EMAIL_TO });
+    return { ok: true, json: async () => ({ id: "fixture-id" }) };
+  };
+  const preview = await sendReportEmail({ ...input, dryRun: true, env: {}, fetchImpl });
+  assert.equal(preview.status, "dry_run");
+  assert.equal(preview.html, rendered.html);
+  assert.equal((await sendReportEmail({ ...input, env: {}, fetchImpl })).status, "skipped");
+  assert.equal(calls, 0);
+  const sent = await sendReportEmail({ ...input, fetchImpl });
+  assert.equal(sent.id, "fixture-id");
+  assert.equal(sent.status, "sent");
+  assert.equal(calls, 1);
+  const rejected = await sendReportEmail({ ...input, fetchImpl: async () => ({
+    ok: false, status: 422, json: async () => ({ message: "Invalid recipient" })
+  }) });
+  assert.equal(rejected.status, "failed");
+  assert.equal(rejected.error, "Invalid recipient");
+  assert.equal(rejected.text, rendered.text);
+});
+
+test("manual and rule assignment inputs call the same database function", async () => {
+  const calls = [];
+  const service = await loadServiceModule({
+    onSupabase: () => ({ rpc: async (name, args) => {
+      calls.push({ name, args });
+      return { data: ["source", "target"], error: null };
+    } })
+  });
+  const common = { assetId: "source", targetAssetId: "target", reviewMonth: "2026-06", category: "utilities", description: null, note: null };
+  for (const key of [{ recordedTransactionId: "ledger" }, { rawBankTransactionId: "raw" }]) {
+    assert.deepEqual(await service.assignPropertyExpense({ ...common, ...key }), ["source", "target"]);
+  }
+  assert.ok(calls.every(call => call.name === "assign_property_expense" && call.args.p_month === "2026-06-01"));
+  assert.equal(calls[0].args.p_recorded_id, "ledger");
+  assert.equal(calls[1].args.p_raw_id, "raw");
+  await assert.rejects(service.assignPropertyExpense(common), /Refresh the expense review/);
+  assert.equal(calls.length, 2);
 });

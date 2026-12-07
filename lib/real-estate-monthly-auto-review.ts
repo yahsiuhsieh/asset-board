@@ -11,6 +11,7 @@ import {
 } from "@/lib/real-estate-monthly-review-service";
 import {
   getMonthlyReviewAssessment,
+  type MonthlyReviewAssessment,
   type MonthlyReviewSubstatus
 } from "@/lib/real-estate-monthly-review";
 import type { RealEstateAssetDetail } from "@/types/wealth";
@@ -35,6 +36,7 @@ export interface MonthlyAutoReviewPropertyResult {
   recordedExpenseCount: number;
   recordedExpenses: number;
   rentCollected: number;
+  rentVariance: MonthlyReviewAssessment["rentVariance"];
   rentCreditsNeedingReview: number;
   rentStatus: MonthlyReviewSubstatus;
   reviewUrl: string;
@@ -161,6 +163,7 @@ export function summarizeMonthlyReviewCloseResult({
     recordedExpenseCount: assessment.recordedExpenseCount,
     recordedExpenses: assessment.recordedExpenses,
     rentCollected: assessment.rentCollected,
+    rentVariance: assessment.rentVariance,
     rentCreditsNeedingReview: assessment.unclassifiedRentCreditCount,
     rentStatus: assessment.rentStatus,
     reviewUrl: buildPropertyMonthlyReviewUrl({
@@ -204,6 +207,7 @@ export function summarizeMonthlyReviewError({
     recordedExpenseCount: assessment.recordedExpenseCount,
     recordedExpenses: assessment.recordedExpenses,
     rentCollected: assessment.rentCollected,
+    rentVariance: assessment.rentVariance,
     rentCreditsNeedingReview: assessment.unclassifiedRentCreditCount,
     rentStatus: assessment.rentStatus,
     reviewUrl: buildPropertyMonthlyReviewUrl({
@@ -235,7 +239,7 @@ export function doesMonthlyAutoReviewRequireReview(
   properties: MonthlyAutoReviewPropertyResult[]
 ): boolean {
   return properties.some(
-    (property) => property.status === "blocked" || property.status === "error"
+    (property) => property.status === "blocked" || property.status === "error" || Boolean(property.rentVariance)
   );
 }
 
@@ -252,6 +256,7 @@ function toEmailPropertySummary(
     recordedExpenseCount: property.recordedExpenseCount,
     recordedExpenses: property.recordedExpenses,
     rentCollected: property.rentCollected,
+    rentVariance: property.rentVariance,
     rentCreditsNeedingReview: property.rentCreditsNeedingReview,
     rentStatus: property.rentStatus,
     reviewUrl: property.reviewUrl,

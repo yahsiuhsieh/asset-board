@@ -1394,6 +1394,35 @@ export async function upsertPropertyTransactionLedgerRows(
   }
 }
 
+export async function assignPropertyExpense(input: {
+  assetId: string;
+  targetAssetId: string;
+  reviewMonth: string;
+  rawBankTransactionId?: string | null;
+  recordedTransactionId?: string | null;
+  category: RealEstateExpenseCategory;
+  description: string | null;
+  note: string | null;
+}): Promise<string[]> {
+  if (!input.rawBankTransactionId && !input.recordedTransactionId) {
+    throw new Error("Refresh the expense review and select the transaction again.");
+  }
+  const { data, error } = await createServerSupabaseClient().rpc("assign_property_expense", {
+    p_source: input.assetId,
+    p_target: input.targetAssetId,
+    p_month: normalizeReviewMonthDate(input.reviewMonth),
+    p_raw_id: input.rawBankTransactionId || null,
+    p_recorded_id: input.recordedTransactionId || null,
+    p_category: input.category,
+    p_description: input.description,
+    p_note: input.note
+  });
+  if (error) {
+    throw new Error(getLedgerWriteErrorMessage("Could not assign expense", error));
+  }
+  return data as string[];
+}
+
 function getMatchingExpenseRule({
   rules,
   transaction
@@ -1746,10 +1775,16 @@ export async function syncExpenseTransactionsForReviewMonth({
       const targetAssetId = ruleMatch.assignedAssetId ?? assetId;
 
       if (targetAssetId !== assetId) {
-        await assertMonthlyReviewIsOpen({
-          assetId: targetAssetId,
-          reviewMonth
+        const affected = await assignPropertyExpense({
+          assetId, targetAssetId, reviewMonth,
+          rawBankTransactionId: decision.transaction.rawBankTransactionId,
+          recordedTransactionId: decision.classification?.id,
+          category: ruleMatch.category,
+          description: ruleMatch.transactionName,
+          note: null
         });
+        affected.forEach((id) => affectedAssetIds.add(id));
+        continue;
       }
 
       if (decision.transaction.rawBankTransactionId) {
@@ -1779,23 +1814,6 @@ export async function syncExpenseTransactionsForReviewMonth({
         rawBankTransactionId: decision.transaction.rawBankTransactionId
       });
       affectedAssetIds.add(targetAssetId);
-
-      if (targetAssetId !== assetId) {
-        ruleLedgerRows.push(
-          buildPropertyTransactionLedgerRow({
-            assetId,
-            category: null,
-            classification: "ignored",
-            description: ruleMatch.transactionName,
-            note: null,
-            provider: transactionResult.provider,
-            rentPeriodMonth: null,
-            transaction: decision.transaction,
-            updatedAt: now
-          })
-        );
-        affectedAssetIds.add(assetId);
-      }
     }
 
     await upsertPropertyTransactionLedgerRows(

@@ -97,6 +97,7 @@ const annualReportHelpers = await loadTsModule(
 const semiannualEmailHelpers = await loadTsModule(
   "../lib/real-estate-semiannual-report-email.ts",
   {
+    "@/lib/report-email": await loadTsModule("../lib/report-email.ts"),
     "@/lib/real-estate-annual-quality": annualQualityHelpers,
     "@/lib/real-estate-annual-quality-display": annualQualityDisplayHelpers
   }

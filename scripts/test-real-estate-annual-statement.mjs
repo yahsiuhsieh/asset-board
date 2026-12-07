@@ -660,3 +660,27 @@ test("uses the portfolio annual report filename", () => {
     "assetboard-real-estate-2026-annual-report.csv"
   );
 });
+
+test("exports formula-like text safely and preserves negative numbers", () => {
+  const statement = helpers.getPortfolioAnnualStatement(
+    [property({ name: "+Duplex", address: "-Address" })], "2026", [], today
+  );
+  const csv = helpers.serializePortfolioAnnualReportCsv(statement, [{
+    date: "2026-03-12",
+    type: "expense",
+    category: "\tCategory",
+    description: '=1+1, "note"',
+    note: "@note",
+    account: "  =account",
+    amount: -250,
+    propertyName: "\rName",
+    propertyAddress: "\nAddress"
+  }]);
+
+  for (const exported of [helpers.serializePortfolioAnnualStatementCsv(statement), csv]) {
+    assert.ok(exported.includes("'+Duplex,'-Address,"));
+  }
+  assert.ok(csv.includes(
+    `2026-03-12,expense,'\tCategory,"'=1+1, ""note""",'@note,'  =account,-250.00,"'\rName","'\nAddress"`
+  ));
+});

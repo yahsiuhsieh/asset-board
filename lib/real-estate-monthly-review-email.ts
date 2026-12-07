@@ -1,3 +1,5 @@
+import type { MonthlyReviewAssessment } from "@/lib/real-estate-monthly-review";
+import { sendReportEmail, type ReportEmailContent, type ReportEmailSendResult } from "@/lib/report-email";
 export interface MonthlyReviewEmailPropertySummary {
   assetId: string;
   blockers: string[];
@@ -9,6 +11,7 @@ export interface MonthlyReviewEmailPropertySummary {
   recordedExpenseCount: number;
   recordedExpenses: number;
   rentCollected: number;
+  rentVariance: MonthlyReviewAssessment["rentVariance"];
   rentCreditsNeedingReview: number;
   rentStatus: "ready" | "needs_review";
   status: string;
@@ -22,32 +25,8 @@ export interface MonthlyReviewEmailSummary {
   reviewMonth: string;
 }
 
-export interface MonthlyReviewEmailRenderResult {
-  html: string;
-  subject: string;
-  text: string;
-}
-
-export type MonthlyReviewEmailSendResult =
-  | {
-      html: string;
-      status: "dry_run" | "skipped";
-      subject: string;
-      text: string;
-      warning: string;
-    }
-  | {
-      id: string | null;
-      status: "sent";
-      subject: string;
-    }
-  | {
-      error: string;
-      html: string;
-      status: "failed";
-      subject: string;
-      text: string;
-    };
+export type MonthlyReviewEmailRenderResult = ReportEmailContent;
+export type MonthlyReviewEmailSendResult = ReportEmailSendResult;
 
 function escapeHtml(value: string): string {
   return value
@@ -116,12 +95,13 @@ function getPropertyDetails(
 ): PropertyDetailLine[] {
   return [
     {
-      isWarning: shouldHighlightRent(property),
+      isWarning: Boolean(property.rentVariance) || shouldHighlightRent(property),
       label: "Rent received",
       value: `${formatCurrency(property.rentCollected)} / ${formatCurrency(
         property.targetRent
       )}`
     },
+    ...(property.rentVariance ? [{ isWarning: true, label: "Rent variance", value: property.rentVariance.message }] : []),
     {
       isWarning: false,
       label: "Recorded expenses",
@@ -158,7 +138,7 @@ export function renderMonthlyReviewEmail(
 ): MonthlyReviewEmailRenderResult {
   const subject = getMonthlyReviewEmailSubject(summary);
   const intro = summary.requiresReview
-    ? "Some properties need manual review before the month can be closed."
+    ? "Review the flagged items for the properties below."
     : "Monthly review completed successfully.";
   const escapedMonth = escapeHtml(summary.reviewMonth);
   const rows = summary.properties
@@ -246,15 +226,6 @@ export function renderMonthlyReviewEmail(
   };
 }
 
-function getMissingEmailEnv(env: NodeJS.ProcessEnv): string[] {
-  return [
-    "RESEND_API_KEY",
-    "MONTHLY_REVIEW_NOTIFY_EMAIL_TO",
-    "MONTHLY_REVIEW_NOTIFY_EMAIL_FROM",
-    "ASSETBOARD_APP_URL"
-  ].filter((name) => !env[name]?.trim());
-}
-
 export async function sendMonthlyReviewEmail({
   env = process.env,
   fetchImpl = fetch,
@@ -264,68 +235,11 @@ export async function sendMonthlyReviewEmail({
   fetchImpl?: typeof fetch;
   summary: MonthlyReviewEmailSummary;
 }): Promise<MonthlyReviewEmailSendResult> {
-  const rendered = renderMonthlyReviewEmail(summary);
-
-  if (summary.dryRun) {
-    return {
-      ...rendered,
-      status: "dry_run",
-      warning: "Dry run: email was not sent."
-    };
-  }
-
-  const missingEnv = getMissingEmailEnv(env);
-
-  if (missingEnv.length > 0) {
-    return {
-      ...rendered,
-      status: "skipped",
-      warning: `Email was not sent because env vars are missing: ${missingEnv.join(", ")}.`
-    };
-  }
-
-  try {
-    const response = await fetchImpl("https://api.resend.com/emails", {
-      body: JSON.stringify({
-        from: env.MONTHLY_REVIEW_NOTIFY_EMAIL_FROM,
-        html: rendered.html,
-        subject: rendered.subject,
-        text: rendered.text,
-        to: env.MONTHLY_REVIEW_NOTIFY_EMAIL_TO
-      }),
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      method: "POST"
-    });
-    const responseBody = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-      id?: string;
-      message?: string;
-    } | null;
-
-    if (!response.ok) {
-      return {
-        ...rendered,
-        error:
-          responseBody?.error?.message ??
-          responseBody?.message ??
-          `Resend request failed with status ${response.status}.`,
-        status: "failed"
-      };
-    }
-
-    return {
-      id: responseBody?.id ?? null,
-      status: "sent",
-      subject: rendered.subject
-    };
-  } catch (error) {
-    return {
-      ...rendered,
-      error: error instanceof Error ? error.message : "Could not send monthly review email.",
-      status: "failed"
-    };
-  }
+  return sendReportEmail({
+    rendered: renderMonthlyReviewEmail(summary),
+    dryRun: summary.dryRun,
+    env,
+    fetchImpl,
+    fallbackError: "Could not send monthly review email."
+  });
 }

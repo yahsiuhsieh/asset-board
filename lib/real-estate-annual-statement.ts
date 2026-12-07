@@ -360,30 +360,6 @@ function formatPercentCsvValue(value: number | null): string {
   return value == null ? "" : `${(value * 100).toFixed(2)}%`;
 }
 
-function getStatementCsvRow(row: RealEstateAnnualStatementRow): Array<string | number> {
-  return [
-    row.propertyName,
-    row.propertyAddress,
-    row.rentalStatus,
-    formatCurrencyCsvValue(row.rentCollected),
-    formatCurrencyCsvValue(row.taxes),
-    formatCurrencyCsvValue(row.insurance),
-    formatCurrencyCsvValue(row.maintenance),
-    formatCurrencyCsvValue(row.hoa),
-    formatCurrencyCsvValue(row.utilities),
-    formatCurrencyCsvValue(row.other),
-    formatCurrencyCsvValue(row.totalOperatingExpenses),
-    formatCurrencyCsvValue(row.noi),
-    formatCurrencyCsvValue(row.scheduledDebtService),
-    formatCurrencyCsvValue(row.cashFlowAfterDebtService),
-    formatCurrencyCsvValue(row.cashInvested),
-    formatPercentCsvValue(row.cashOnCashReturn),
-    formatPercentCsvValue(row.expenseRatio),
-    row.blockingIssueCount,
-    row.warningIssueCount
-  ];
-}
-
 function getStatementMetricCsvFields(
   row: RealEstateAnnualStatementRow
 ): Array<string | number> {
@@ -443,13 +419,17 @@ function getPropertySummaryCsvHeaderRow(): Array<string | number> {
   ];
 }
 
+function protectCsvText(value: string): string {
+  return /^\s*[=+@＝＋－＠\t\r\n-]/u.test(value) ? "'" + value : value;
+}
+
 function getPropertySummaryCsvRow(
   row: RealEstateAnnualStatementRow
 ): Array<string | number> {
   return [
-    row.propertyName,
-    row.propertyAddress,
-    row.rentalStatus,
+    protectCsvText(row.propertyName),
+    protectCsvText(row.propertyAddress),
+    protectCsvText(row.rentalStatus),
     ...getStatementMetricCsvFields(row)
   ];
 }
@@ -458,15 +438,15 @@ function getTransactionAppendixCsvRow(
   row: RealEstateAnnualReportTransactionRow
 ): Array<string | number> {
   return padAnnualReportCsvRow([
-    row.date,
-    row.type,
-    row.category,
-    row.description,
-    getTransactionNoteCsvValue(row.note),
-    row.account,
+    protectCsvText(row.date),
+    protectCsvText(row.type),
+    protectCsvText(row.category),
+    protectCsvText(row.description),
+    protectCsvText(getTransactionNoteCsvValue(row.note)),
+    protectCsvText(row.account),
     formatCurrencyCsvValue(row.amount),
-    row.propertyName,
-    row.propertyAddress
+    protectCsvText(row.propertyName),
+    protectCsvText(row.propertyAddress)
   ]);
 }
 
@@ -483,8 +463,8 @@ export function serializePortfolioAnnualStatementCsv(
 ): string {
   const csvRows = [
     portfolioAnnualStatementCsvHeaders,
-    getStatementCsvRow(statement.totalRow),
-    ...statement.propertyRows.map(getStatementCsvRow)
+    getPropertySummaryCsvRow(statement.totalRow),
+    ...statement.propertyRows.map(getPropertySummaryCsvRow)
   ];
 
   return serializeCsvRows(csvRows);

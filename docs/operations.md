@@ -34,6 +34,8 @@ where schemaname = 'public'
   and indexname = 'real_estate_property_transactions_raw_claim_unique';
 ```
 
+The [expense assignment migration](../supabase/migrations/20261207020000_assign_property_expense.sql) adds the database function used by manual review and expense rules. Apply it before deploying either workflow. Each assignment records the expense on the target property and marks the source entry as ignored in one transaction.
+
 ### Database and storage
 
 The first repository migration extends an existing schema. For a fresh environment, restore the base `assets` and `real_estate_properties` schema and their relationship before applying the migrations. Property photos use the private `property-photos` bucket. Include private storage objects as well as database records in backups.
@@ -70,7 +72,7 @@ Vercel uses the UTC schedules in [vercel.json](../vercel.json). Manual requests 
 
 Preview either report job with `dryRun=1`. For example, use `?reviewMonth=2026-02&dryRun=1` for the monthly review, or `?year=2026&throughMonth=2026-06&dryRun=1` for the June report. The preview reads stored data and skips bank sync, month closure and email delivery.
 
-Check the response body as well as the HTTP status. For monthly review, inspect each property's outcome and blockers. For both report jobs, inspect `result.notification.status`. A skipped email can return HTTP 200. A delivery failure returns 502. Before retrying a live job, check month status and email delivery because an earlier run may already have completed part of the work.
+Check the response body as well as the HTTP status. For monthly review, inspect each property's outcome and blockers. A closed month can still have a rent variance. The monthly summary and email flag the difference for review. For both report jobs, inspect `result.notification.status`. A skipped email can return HTTP 200. A delivery failure returns 502. Before retrying a live job, check month status and email delivery because an earlier run may already have completed part of the work.
 
 ## Data cleanup
 
