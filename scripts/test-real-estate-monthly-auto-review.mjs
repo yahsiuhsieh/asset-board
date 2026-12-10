@@ -51,7 +51,7 @@ function createServiceMocks({
   onSupabase = () => {
     throw new Error("Unexpected Supabase call.");
   },
-  onFetchBankTransactions = () => {
+  onFetchPlaidBankTransactions = () => {
     throw new Error("Unexpected bank transaction fetch.");
   }
 } = {}) {
@@ -59,7 +59,7 @@ function createServiceMocks({
 
   return {
     "@/lib/banking/transaction-provider": {
-      fetchBankTransactions: onFetchBankTransactions,
+      fetchPlaidBankTransactions: onFetchPlaidBankTransactions,
       PlaidItemDisconnectedError
     },
     "@/lib/real-estate": {

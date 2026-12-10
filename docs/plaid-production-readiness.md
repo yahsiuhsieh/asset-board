@@ -4,7 +4,7 @@
 
 | Setting | Purpose |
 | --- | --- |
-| `BANK_TRANSACTION_PROVIDER` | Every Plaid API call requires `plaid`. Use `mock` for normal local development. |
+| `BANK_TRANSACTION_PROVIDER` | Every Plaid API call requires `plaid`. Leave this empty for local development. Existing `mock` settings also disable Plaid. |
 | `PLAID_ENV`, `PLAID_CLIENT_ID`, `PLAID_SECRET` | Use the credentials for the selected environment, `sandbox` or `production`. Keep the secret server-side. |
 | `PLAID_REDIRECT_URI` | Register the exact app origin and `/real-estate/plaid/oauth` path in the Plaid Dashboard. |
 | `PLAID_COUNTRY_CODES` | Supported country codes for Link. The default is `US`. |

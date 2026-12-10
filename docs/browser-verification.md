@@ -42,6 +42,6 @@ Install project dependencies with `npm ci`. If Chromium is missing, run `npx pla
 | `npm run test:e2e` | Starts the read-only fixture app on port 3100 and runs both browser projects. |
 | `npm run test:e2e:headed` | Shows the browser during the smoke tests. |
 | `npm run test:e2e:ui` | Opens the smoke tests in the Playwright UI. |
-| `npm run verify:browser` | Runs lint, the desktop and mobile smoke tests, the month-to-CSV test and a production build. |
+| `npm run verify:browser` | Runs lint, unit tests, the desktop and mobile smoke tests, the month-to-CSV test and a production build. |
 
-For smoke tests against an existing local fixture server, set `PLAYWRIGHT_BASE_URL` to its loopback origin and `ASSETBOARD_TEST_PASSWORD` to its test password. Start that server with fixture reads, mock providers and isolated database credentials. The month-to-CSV test always starts its own services.
+For smoke tests against an existing local fixture server, set `PLAYWRIGHT_BASE_URL` to its loopback origin and `ASSETBOARD_TEST_PASSWORD` to its test password. Start that server with fixture reads, Plaid disabled, mock valuation and isolated database credentials. The month-to-CSV test always starts its own services.

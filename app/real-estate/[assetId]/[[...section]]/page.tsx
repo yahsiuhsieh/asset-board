@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { PropertyDetailPage } from "@/components/real-estate/PropertyDetailPage";
 import { getPropertyPageData, getPropertyOptions } from "@/lib/real-estate";
+import { getCurrentMonth } from "@/lib/real-estate-expenses";
 import {
   getDefaultPortfolioAnnualReportYear,
   getPortfolioAnnualReportYears
@@ -35,27 +36,27 @@ function getRequestedReviewMonth(
   const value = searchParams?.reviewMonth;
   const reviewMonth = Array.isArray(value) ? value[0] : value;
 
-  return reviewMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(reviewMonth) ? reviewMonth : undefined;
+  return reviewMonth && /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(reviewMonth) ? reviewMonth : undefined;
 }
 
 export default async function RealEstatePropertyPage({
   params,
   searchParams
 }: PageProps) {
-  const { assetId, section: segments = [] } = await params;
+  const [{ assetId, section: segments = [] }, resolvedSearchParams] = await Promise.all([params, searchParams]);
   const section = segments[0] ?? "performance";
   if (segments.length > 1 || (section !== "performance" && section !== "monthly-review" && section !== "financial-details")) notFound();
-  const [property, propertyOptions, resolvedSearchParams] = await Promise.all([
-    getPropertyPageData(assetId, section),
-    section === "monthly-review" ? getPropertyOptions() : [],
-    searchParams
+  const reviewMonth = getRequestedReviewMonth(resolvedSearchParams) ?? getCurrentMonth();
+  const [property, propertyOptions] = await Promise.all([
+    getPropertyPageData(assetId, section, reviewMonth),
+    section === "monthly-review" ? getPropertyOptions() : []
   ]);
 
   if (!property) {
     notFound();
   }
 
-  const annualReportYears = getPortfolioAnnualReportYears([property]);
+  const annualReportYears = getPortfolioAnnualReportYears(section === "performance" ? [property] : []);
   const requestedYear = getRequestedAnnualReportYear(resolvedSearchParams);
   // A portfolio year can have no transactions for this particular property.
   if (requestedYear && /^[1-9]\d{3}$/.test(requestedYear) && !annualReportYears.includes(requestedYear)) {
@@ -75,7 +76,7 @@ export default async function RealEstatePropertyPage({
       requestedPerformanceYear={explicitYear ?? requestedYear}
       annualReportYear={annualReportYear}
       annualReportYears={annualReportYears}
-      initialReviewMonth={getRequestedReviewMonth(resolvedSearchParams)}
+      reviewMonth={reviewMonth}
       property={property}
       propertyOptions={propertyOptions}
     />

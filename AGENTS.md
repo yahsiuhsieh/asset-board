@@ -19,7 +19,7 @@ AssetBoard is the current name of the project formerly called WealthVibe. Use As
 - Preserve the established Next.js, npm/package-lock, and Supabase workflow. Apply the global simple-schema and cleanup-migration rules to Supabase, including obsolete fields/tables when removing features.
 - Plaid is the preferred bank connection provider; do not add other bank-link integrations unless explicitly requested. Keep bank workflows manual-first; do not introduce background Plaid sync, additional Plaid products, or live calls without reviewing product need and cost.
 - Protect RentCast free-plan quotas. Use mock providers and cached/stored values for normal development; do not make live API calls merely to test UI behavior without explicit approval.
-- Keep `BANK_TRANSACTION_PROVIDER=mock` and `PROPERTY_VALUATION_PROVIDER=mock` for normal local work. For deterministic browser verification, use the documented `ASSETBOARD_E2E_FIXTURES=1` workflow in `docs/browser-verification.md`; consult `docs/plaid-production-readiness.md` for production bank integration.
+- Leave `BANK_TRANSACTION_PROVIDER` empty to disable Plaid for normal local work. Keep `PROPERTY_VALUATION_PROVIDER=mock`. For deterministic browser verification, use the documented `ASSETBOARD_E2E_FIXTURES=1` workflow in `docs/browser-verification.md`; consult `docs/plaid-production-readiness.md` for production bank integration.
 - After meaningful code changes, run `npm run lint` and `npm run build`, plus focused existing tests relevant to the change. Browser verification remains fixture-based; follow the global requirement for explicit permission before starting a dev server.
 
 ## Reporting

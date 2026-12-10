@@ -112,6 +112,7 @@ test.describe("real estate browser smoke", () => {
     await dialog.getByRole("button", { name: "May 2026" }).press("ArrowRight");
     await expect(dialog.getByRole("button", { name: "June 2026" })).toBeFocused();
     await page.keyboard.press("Enter");
+    await expect(picker).toHaveAccessibleName("Review month, June 2026");
     await expect(page.getByRole("button", { name: "Reopen Month" })).toBeVisible();
     await expect(page.locator("#performance")).toHaveCount(0);
     await nav.getByRole("link", { name: "Financial Details" }).click();

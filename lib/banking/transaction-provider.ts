@@ -9,7 +9,7 @@ import {
   type Transaction
 } from "plaid";
 
-export type BankTransactionProviderName = "mock" | "plaid";
+export type BankTransactionProviderName = "plaid";
 export type BankTransactionDirection = "credit" | "debit";
 
 export interface BankTransaction {
@@ -27,21 +27,14 @@ export interface BankTransaction {
   accountName: string;
 }
 
-export interface BankTransactionQuery {
+interface BankTransactionQuery {
   startDate: string;
   endDate: string;
-  expectedRentAmount?: number;
   plaidAccessToken?: string | null;
   plaidAccountId?: string | null;
   plaidAccountName?: string | null;
   plaidProviderItemId?: string | null;
   bankConnectionId?: string | null;
-  bankProvider?: BankTransactionProviderName | null;
-}
-
-export interface BankTransactionProviderResult {
-  provider: BankTransactionProviderName;
-  transactions: BankTransaction[];
 }
 
 export interface PlaidConnectionAccount {
@@ -89,6 +82,7 @@ export interface PlaidItemHealth {
 
 const DEFAULT_PLAID_TRANSACTIONS_DAYS_REQUESTED = 365;
 const PLAID_TRANSACTION_PAGE_SIZE = 500;
+const PLAID_TRANSACTION_MAX_PAGES = 50;
 const PLAID_DISCONNECTED_ITEM_ERROR_CODES = new Set([
   "ACCESS_NOT_GRANTED",
   "INSUFFICIENT_CREDENTIALS",
@@ -113,42 +107,8 @@ export class PlaidItemDisconnectedError extends Error {
   }
 }
 
-function isProductionRuntime(): boolean {
-  return process.env.NODE_ENV === "production";
-}
-
-function createMockBankProviderError(): never {
-  throw new Error(
-    "Mock bank transactions are disabled in production. Connect a bank account to review transactions."
-  );
-}
-
-function createMissingBankProviderError(): never {
-  throw new Error(
-    "Bank transaction provider is not configured. Connect a bank account to review transactions."
-  );
-}
-
 function createPlaidConfigError(message: string): never {
   throw new Error(`Plaid is not configured. ${message}`);
-}
-
-export function getConfiguredBankTransactionProvider(): BankTransactionProviderName | null {
-  const provider = process.env.BANK_TRANSACTION_PROVIDER?.trim().toLowerCase();
-
-  if (provider === "plaid") {
-    return "plaid";
-  }
-
-  if (provider === "mock") {
-    if (isProductionRuntime()) {
-      return createMockBankProviderError();
-    }
-
-    return "mock";
-  }
-
-  return null;
 }
 
 function getPlaidRequiredEnv(name: string): string {
@@ -176,7 +136,11 @@ function getPlaidEnvironmentBasePath(): string {
 }
 
 function createPlaidClient(): PlaidApi {
-  if (getConfiguredBankTransactionProvider() !== "plaid") {
+  const provider = process.env.BANK_TRANSACTION_PROVIDER?.trim().toLowerCase();
+  if (provider === "mock" && process.env.NODE_ENV === "production") {
+    return createPlaidConfigError("BANK_TRANSACTION_PROVIDER=mock disables Plaid and is only for local use.");
+  }
+  if (provider !== "plaid") {
     return createPlaidConfigError("Set BANK_TRANSACTION_PROVIDER to plaid to use Plaid.");
   }
 
@@ -613,19 +577,18 @@ export function mapPlaidConnectionAccounts({
   }));
 }
 
-async function fetchPlaidBankTransactions(
+export async function fetchPlaidBankTransactions(
   query: BankTransactionQuery
-): Promise<BankTransactionProviderResult> {
+): Promise<BankTransaction[]> {
   const plaidClient = createPlaidClient();
   const accessToken = getPlaidAccessToken(query);
   const accountId = getPlaidAccountId(query);
   const transactions: Transaction[] = [];
   let accountName = query.plaidAccountName?.trim() || "";
   let totalTransactions = 0;
-  let offset = 0;
 
   try {
-    do {
+    for (let page = 0; page < PLAID_TRANSACTION_MAX_PAGES; page += 1) {
       const response = await plaidClient.transactionsGet({
         access_token: accessToken,
         end_date: query.endDate,
@@ -633,7 +596,7 @@ async function fetchPlaidBankTransactions(
           account_ids: [accountId],
           count: PLAID_TRANSACTION_PAGE_SIZE,
           include_original_description: true,
-          offset
+          offset: transactions.length
         },
         start_date: query.startDate
       });
@@ -647,8 +610,10 @@ async function fetchPlaidBankTransactions(
 
       transactions.push(...response.data.transactions);
       totalTransactions = response.data.total_transactions;
-      offset += response.data.transactions.length;
-    } while (offset < totalTransactions && totalTransactions > 0);
+      if (transactions.length >= totalTransactions || response.data.transactions.length === 0) {
+        break;
+      }
+    }
   } catch (error) {
     const details = getPlaidApiErrorDetails(error);
 
@@ -662,117 +627,18 @@ async function fetchPlaidBankTransactions(
     throw new Error(getPlaidApiErrorMessage(error, "Could not fetch Plaid transactions."));
   }
 
-  return {
-    provider: "plaid",
-    transactions: transactions.flatMap((transaction) => {
-      const mappedTransaction = mapPlaidTransactionToBankTransaction({
-        accountName: accountName || "Connected Plaid account",
-        connectionId: query.bankConnectionId?.trim() || accountId,
-        providerItemId: query.plaidProviderItemId?.trim() || null,
-        transaction
-      });
-
-      return mappedTransaction ? [mappedTransaction] : [];
-    })
-  };
-}
-
-function getMonthPrefix(date: string): string {
-  return date.slice(0, 7);
-}
-
-function getMockPostedAt(query: BankTransactionQuery, day: number): string {
-  return `${getMonthPrefix(query.startDate)}-${String(day).padStart(2, "0")}`;
-}
-
-function getMockRentAmount(query: BankTransactionQuery): number {
-  return query.expectedRentAmount && query.expectedRentAmount > 0
-    ? query.expectedRentAmount
-    : 2500;
-}
-
-async function fetchMockBankTransactions(
-  query: BankTransactionQuery
-): Promise<BankTransactionProviderResult> {
-  const rentAmount = getMockRentAmount(query);
-
-  return {
-    provider: "mock",
-    transactions: [
-      {
-        id: "mock-rent-deposit",
-        connectionId: "mock",
-        postedAt: getMockPostedAt(query, 3),
-        title: "Tenant rent",
-        memo: "Tenant rent payment",
-        description: "Tenant rent payment",
-        amount: rentAmount,
-        direction: "credit",
-        accountId: "mock-operating-checking",
-        accountName: "Operating Checking",
-        providerItemId: null
-      },
-      {
-        id: "mock-partial-rent",
-        connectionId: "mock",
-        postedAt: getMockPostedAt(query, 10),
-        title: "Tenant partial rent",
-        memo: "Tenant partial payment",
-        description: "Tenant partial payment",
-        amount: Math.round(rentAmount / 2),
-        direction: "credit",
-        accountId: "mock-operating-checking",
-        accountName: "Operating Checking",
-        providerItemId: null
-      },
-      {
-        id: "mock-security-deposit",
-        connectionId: "mock",
-        postedAt: getMockPostedAt(query, 12),
-        title: "Security deposit",
-        memo: "Security deposit",
-        description: "Security deposit",
-        amount: rentAmount,
-        direction: "credit",
-        accountId: "mock-operating-checking",
-        accountName: "Operating Checking",
-        providerItemId: null
-      },
-      {
-        id: "mock-repair-expense",
-        connectionId: "mock",
-        postedAt: getMockPostedAt(query, 18),
-        title: "Plumbing repair",
-        memo: "Plumbing repair",
-        description: "Plumbing repair",
-        amount: 180,
-        direction: "debit",
-        accountId: "mock-operating-checking",
-        accountName: "Operating Checking",
-        providerItemId: null
-      }
-    ]
-  };
-}
-
-export async function fetchBankTransactions(
-  query: BankTransactionQuery
-): Promise<BankTransactionProviderResult> {
-  const provider = (query.bankProvider ?? getConfiguredBankTransactionProvider()) as
-    | string
-    | null;
-
-  if (provider === "plaid") {
-    return fetchPlaidBankTransactions(query);
+  if (transactions.length < totalTransactions) {
+    throw new Error("Plaid returned an incomplete transaction list. Retry the sync.");
   }
 
-  if (provider === "mock") {
-    if (isProductionRuntime()) {
-      return createMockBankProviderError();
-    }
+  return transactions.flatMap((transaction) => {
+    const mappedTransaction = mapPlaidTransactionToBankTransaction({
+      accountName: accountName || "Connected Plaid account",
+      connectionId: query.bankConnectionId?.trim() || accountId,
+      providerItemId: query.plaidProviderItemId?.trim() || null,
+      transaction
+    });
 
-    return fetchMockBankTransactions(query);
-  }
-
-  return createMissingBankProviderError();
+    return mappedTransaction ? [mappedTransaction] : [];
+  });
 }

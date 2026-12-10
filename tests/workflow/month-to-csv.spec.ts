@@ -5,7 +5,9 @@ import { workflowOrigin } from "../support/local-environment";
 
 test("find December rent, classify a debit, close the month and reconcile the annual CSV", async ({ page, baseURL }, testInfo) => {
   expect(baseURL).toBe(workflowOrigin);
-  await page.goto("/real-estate/fixture-workflow/monthly-review?reviewMonth=2025-12");
+  await page.goto("/real-estate/fixture-workflow/monthly-review?reviewMonth=2025-12&annualReportYear=2025");
+  expect(await page.content()).not.toContain("Late January rent");
+  expect(await page.content()).not.toContain("February utilities");
   await expect(page.getByRole("heading", { name: "Workflow Duplex", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Review month,/ })).toContainText("December 2025");
   const closeMonth = page.getByRole("button", { name: "Close December", exact: true });
@@ -40,6 +42,23 @@ test("find December rent, classify a debit, close the month and reconcile the an
   await expect(status.getByText("Closed", { exact: true })).toBeVisible();
   await expect(page.getByText("+$2,400.00", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("−$142.18", { exact: true }).first()).toBeVisible();
+
+  await test.step("Load only the selected month and keep rent assigned across months", async () => {
+    const picker = page.getByRole("button", { name: /^Review month,/ });
+    await picker.click();
+    await page.getByRole("button", { name: "Next year" }).click();
+    await page.getByRole("button", { name: "January 2026", exact: true }).click();
+    await expect(picker).toHaveAccessibleName("Review month, January 2026");
+    await expect(page).toHaveURL(/reviewMonth=2026-01&annualReportYear=2025/);
+    await expect(page.getByText("+$2,375.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("Rent is $25 below target.", { exact: true })).toBeVisible();
+    await expect(status.getByText("Closed", { exact: true })).toHaveCount(0);
+    await picker.click();
+    await page.getByRole("button", { name: "February 2026", exact: true }).click();
+    await expect(picker).toHaveAccessibleName("Review month, February 2026");
+    await expect(page.getByText("−$89.37", { exact: true })).toBeVisible();
+    await expect(page.getByText("No rent recorded for February", { exact: true })).toBeVisible();
+  });
 
   await page.goto("/real-estate/annual-report?year=2025");
   const downloadEvent = page.waitForEvent("download");

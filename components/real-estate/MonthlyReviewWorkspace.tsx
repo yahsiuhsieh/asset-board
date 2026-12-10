@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, type ReactNode } from "react";
+import { useActionState, useEffect, useTransition, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, CircleDot, Clock3, Lock, RotateCcw, SquarePen, Search, ReceiptText } from "lucide-react";
 
 import {
@@ -16,15 +16,12 @@ import { ClosedMonthLedger } from "./ClosedMonthLedger";
 import s from "./detail.module.css";
 import {
   getDataCoverageRangeDisplay,
-  getMonthlyDataCoverageAssessment,
   isMonthlyDataCoverageCloseBlocked,
   type RealEstateMonthlyDataCoverageAssessment
 } from "@/lib/real-estate-data-coverage";
-import { getCurrentMonth } from "@/lib/real-estate-expenses";
-import {
-  getMonthlyReviewAssessment,
-  type MonthlyReviewAssessment,
-  type MonthlyReviewSubstatus
+import type {
+  MonthlyReviewAssessment,
+  MonthlyReviewSubstatus
 } from "@/lib/real-estate-monthly-review";
 import { cn } from "@/lib/utils";
 import type { RealEstateAssetDetail } from "@/types/wealth";
@@ -159,18 +156,67 @@ export function MonthlyReviewStatusPanel({
   </MonthlyReviewSidebar>;
 }
 
-export function MonthlyReviewWorkspace({
-  initialReviewMonth,
-  property,
-  propertyOptions
-}: {
-  initialReviewMonth?: string;
+interface MonthlyReviewWorkspaceProps {
+  assessment: MonthlyReviewAssessment;
+  coverage: RealEstateMonthlyDataCoverageAssessment;
   property: RealEstateAssetDetail;
   propertyOptions: Array<Pick<RealEstateAssetDetail, "address" | "id" | "name">>;
-}) {
+}
+
+function getReviewMonthHref(pathname: string, query: string, month: string): string {
+  const params = new URLSearchParams(query);
+  params.set("reviewMonth", month);
+  return `${pathname}?${params}`;
+}
+
+export function MonthlyReviewWorkspace(props: MonthlyReviewWorkspaceProps) {
+  const { assessment, coverage } = props;
+  const { reviewMonth } = assessment;
   const router = useRouter();
-  const selectedMonth = useSearchParams().get("reviewMonth");
-  const reviewMonth = selectedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth) ? selectedMonth : initialReviewMonth ?? getCurrentMonth();
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  const [loadingMonth, startTransition] = useTransition();
+
+  useEffect(() => {
+    const [year, month] = reviewMonth.split("-").map(Number);
+    const monthIndex = year * 12 + month - 1;
+    for (const index of [monthIndex - 1, monthIndex + 1]) {
+      const adjacentYear = Math.floor(index / 12);
+      if (adjacentYear < 1 || adjacentYear > 9999) continue;
+      const adjacentMonth = `${String(adjacentYear).padStart(4, "0")}-${String(index % 12 + 1).padStart(2, "0")}`;
+      router.prefetch(getReviewMonthHref(pathname, query, adjacentMonth));
+    }
+  }, [pathname, query, reviewMonth, router]);
+
+  return (
+    <div>
+      <div className={s.monthTitle}>
+        <div className={s.taskHeading}><h2>Monthly Review</h2>{assessment.status !== "closed" &&
+          <span className={s.openFlag}>{assessment.isReadyToClose && !isMonthlyDataCoverageCloseBlocked(coverage) ? "Ready to close" : "Open"}</span>}</div>
+        <ReviewMonthSelector
+          onReviewMonthChange={month => {
+            if (month === reviewMonth) return;
+            startTransition(() => router.replace(getReviewMonthHref(pathname, query, month), { scroll: false }));
+          }}
+          reviewMonth={reviewMonth}
+        />
+      </div>
+      {loadingMonth && <p className={s.taskCaption} role="status">Loading monthly review…</p>}
+      <div aria-busy={loadingMonth} inert={loadingMonth}>
+        <MonthlyReviewBody key={reviewMonth} {...props} />
+      </div>
+    </div>
+  );
+}
+
+function MonthlyReviewBody({
+  assessment,
+  coverage,
+  property,
+  propertyOptions
+}: MonthlyReviewWorkspaceProps) {
+  const router = useRouter();
+  const { reviewMonth } = assessment;
   const [closeState, closeAction] = useActionState(
     closeMonthlyReview.bind(null, property.id),
     initialActionState
@@ -179,11 +225,6 @@ export function MonthlyReviewWorkspace({
     reopenMonthlyReview.bind(null, property.id),
     initialActionState
   );
-  const assessment = useMemo(
-    () => getMonthlyReviewAssessment(property, reviewMonth),
-    [property, reviewMonth]
-  );
-  const coverage = getMonthlyDataCoverageAssessment(property, reviewMonth);
   const monthName = new Date(coverage.startDate + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const isReviewClosed = assessment.status === "closed";
 
@@ -193,59 +234,44 @@ export function MonthlyReviewWorkspace({
     }
   }, [closeState.status, reopenState.status, router]);
 
-
   return (
-    <div>
-      <div className={s.monthTitle}>
-        <div className={s.taskHeading}><h2>Monthly Review</h2>{!isReviewClosed &&
-          <span className={s.openFlag}>{assessment.isReadyToClose && !isMonthlyDataCoverageCloseBlocked(coverage) ? "Ready to close" : "Open"}</span>}</div>
-        <ReviewMonthSelector
-          onReviewMonthChange={value => {
-            if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return;
-            const url = new URL(window.location.href);
-            url.searchParams.set("reviewMonth", value);
-            window.history.replaceState(null, "", url);
-          }}
-          reviewMonth={reviewMonth}
+    <>
+      {!isReviewClosed && <MonthlyBankCoverage assessment={coverage}
+        syncControl={property.bankConnections.some(account => account.provider === "plaid") &&
+          <BankSyncForm propertyId={property.id}/>}
+      />}
+      <div className={isReviewClosed ? s.monthLayout : s.openGrid}>
+        <div className={s.monthStack}>
+          {isReviewClosed ? <>
+            <ClosedMonthLedger assessment={assessment} transactions={property.propertyTransactions} kind="rent"/>
+            <ClosedMonthLedger assessment={assessment} transactions={property.propertyTransactions} kind="expenses"/>
+          </> : <>
+            <RentCollectionManager property={property} assessment={assessment} monthName={monthName}/>
+            <section className={s.taskCard}>
+              <div className={s.taskHeading}><span className={s.expenseIcon}><ReceiptText size={17}/></span>
+                <h3>Expense transactions</h3><small>{assessment.unclassifiedExpenseCount} to classify</small></div>
+              <div className={s.taskValue}><b className={assessment.recordedExpenses ? s.loss : undefined}>
+                {assessment.recordedExpenses > 0 && "−"}{currencyFormatter.format(assessment.recordedExpenses)}</b><span>recorded this month</span></div>
+              <div className={s.taskActions}><p><strong>{assessment.recordedExpenseCount} recorded · {assessment.ignoredExpenseCount} ignored</strong>
+                {assessment.missingExpenseCategoryCount ? assessment.missingExpenseCategoryCount + " missing a category." : "Assign posted debits to a property and category."}</p>
+                <ReviewTaskDialog label="Find transactions" title="Classify expenses" icon={<Search size={16}/>}>
+                  <ExpenseTransactionManager isReviewClosed={false} property={property} propertyOptions={propertyOptions} reviewMonth={reviewMonth}/>
+                </ReviewTaskDialog>
+              </div>
+            </section>
+          </>}
+        </div>
+
+        <MonthlyReviewStatusPanel
+          assessment={assessment}
+          closeAction={closeAction}
+          closeState={closeState}
+          coverage={coverage}
+          reopenAction={reopenAction}
+          reopenState={reopenState}
+          monthName={monthName}
         />
       </div>
-        {!isReviewClosed && <MonthlyBankCoverage assessment={coverage}
-          syncControl={property.bankConnections.some(account => account.provider === "plaid") &&
-            <BankSyncForm propertyId={property.id}/>}
-        />}
-        <div className={isReviewClosed ? s.monthLayout : s.openGrid} key={reviewMonth}>
-          <div className={s.monthStack}>
-            {isReviewClosed ? <>
-              <ClosedMonthLedger assessment={assessment} transactions={property.propertyTransactions} kind="rent"/>
-              <ClosedMonthLedger assessment={assessment} transactions={property.propertyTransactions} kind="expenses"/>
-            </> : <>
-              <RentCollectionManager property={property} assessment={assessment} monthName={monthName}/>
-              <section className={s.taskCard}>
-                <div className={s.taskHeading}><span className={s.expenseIcon}><ReceiptText size={17}/></span>
-                  <h3>Expense transactions</h3><small>{assessment.unclassifiedExpenseCount} to classify</small></div>
-                <div className={s.taskValue}><b className={assessment.recordedExpenses ? s.loss : undefined}>
-                  {assessment.recordedExpenses > 0 && "−"}{currencyFormatter.format(assessment.recordedExpenses)}</b><span>recorded this month</span></div>
-                <div className={s.taskActions}><p><strong>{assessment.recordedExpenseCount} recorded · {assessment.ignoredExpenseCount} ignored</strong>
-                  {assessment.missingExpenseCategoryCount ? assessment.missingExpenseCategoryCount + " missing a category." : "Assign posted debits to a property and category."}</p>
-                  <ReviewTaskDialog label="Find transactions" title="Classify expenses" icon={<Search size={16}/>}>
-                    <ExpenseTransactionManager isReviewClosed={false} property={property} propertyOptions={propertyOptions} reviewMonth={reviewMonth}/>
-                  </ReviewTaskDialog>
-                </div>
-              </section>
-            </>}
-          </div>
-
-          <MonthlyReviewStatusPanel
-            key={reviewMonth}
-            assessment={assessment}
-            closeAction={closeAction}
-            closeState={closeState}
-            coverage={coverage}
-            reopenAction={reopenAction}
-            reopenState={reopenState}
-            monthName={monthName}
-          />
-        </div>
-    </div>
+    </>
   );
 }

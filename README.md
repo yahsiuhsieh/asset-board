@@ -15,10 +15,10 @@ Treat account details, property addresses and exports as private financial recor
 
 Use Node.js and npm with the checked-in lockfile. The current project checks ran with Node.js 24.15.0. Install project dependencies with `npm ci`. If you need a new local configuration, copy [.env.example](.env.example) to `.env.local`. Preserve any existing local configuration.
 
-Set `ASSETBOARD_SITE_PASSWORD` to a local password. Start the app with fixture reads and mock providers:
+Set `ASSETBOARD_SITE_PASSWORD` to a local password. Start the app with fixture data and Plaid disabled.
 
 ```sh
-ASSETBOARD_E2E_FIXTURES=1 BANK_TRANSACTION_PROVIDER=mock PROPERTY_VALUATION_PROVIDER=mock NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN= npm run dev
+ASSETBOARD_E2E_FIXTURES=1 BANK_TRANSACTION_PROVIDER= PROPERTY_VALUATION_PROVIDER=mock NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN= npm run dev
 ```
 
 Open `http://localhost:3000`, sign in and select **Real Estate**. Fixture pages use sample data. Use a development Supabase project for workflows that save changes. For a database-backed session, turn fixture mode off and configure the database credentials in the [operations guide](docs/operations.md#environment-settings).
@@ -28,7 +28,7 @@ Open `http://localhost:3000`, sign in and select **Real Estate**. Fixture pages 
 ```sh
 npm run lint
 npm run build
-node --test scripts/test-*.mjs
+npm test
 ```
 
 The unit tests cover monthly review, transaction ownership, financial calculations, reports and provider controls. Run `npm run verify:workflow` to sign in, close a test month and check its annual CSV. For desktop and mobile checks, see [browser verification](docs/browser-verification.md). For live account setup, see [Plaid bank connections](docs/plaid-production-readiness.md).

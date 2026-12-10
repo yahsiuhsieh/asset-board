@@ -55,12 +55,12 @@ Use [the environment example](../.env.example) for local setup. Store production
 | `CRON_SECRET` | Bearer credential for the three scheduled GET routes below. |
 | `ASSETBOARD_APP_URL` | Base URL for links in report emails. Set it to the production origin. |
 | `RESEND_API_KEY`, `MONTHLY_REVIEW_NOTIFY_EMAIL_FROM`, `MONTHLY_REVIEW_NOTIFY_EMAIL_TO` | Both report jobs use these delivery settings. Missing settings produce a skipped notification. |
-| `BANK_TRANSACTION_PROVIDER` | Use `mock` locally. Live requests to Plaid require `plaid`. See the [bank connection guide](plaid-production-readiness.md) for Link and account settings. |
+| `BANK_TRANSACTION_PROVIDER` | Leave this empty locally to disable Plaid. Plaid calls require `plaid`. See the [bank connection guide](plaid-production-readiness.md) for Link and account settings. |
 | `PROPERTY_VALUATION_PROVIDER`, `RENTCAST_API_KEY` | Use `mock` locally. Set `rentcast` and its key for live valuation requests. Production rejects mock valuation. |
 | `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | Browser map token. Leave it empty for fixture verification. |
 | `ASSETBOARD_E2E_FIXTURES` | Set to `1` for local fixture reads. Production rejects fixture mode. |
 
-Mock provider settings control external calls. Valuation sync is disabled in mock and fixture modes. Only live provider estimates can be saved through valuation sync. With fixture mode off, the app uses the configured Supabase database. Use an isolated development database for write workflows. The site password grants shared access and does not identify individual editors.
+Valuation sync is disabled in mock and fixture modes. Only live provider estimates can be saved through valuation sync. With fixture mode off, the app uses the configured Supabase database. Use an isolated development database for write workflows. The site password grants shared access and does not identify individual editors.
 
 ## Scheduled jobs
 

@@ -37,6 +37,11 @@ const tables = {
     provider: "plaid", provider_transaction_id: "fixture-next-year", account_id: account.account_id, account_name: account.account_name,
     posted_at: "2026-02-14", direction: "debit", classification: "expense", category: "utilities",
     amount: 89.37, description: "February utilities", rent_period_month: null, note: null
+  }, {
+    id: "fixture-late-rent", asset_id: assetId, bank_connection_id: account.id, raw_bank_transaction_id: null,
+    provider: "plaid", provider_transaction_id: "fixture-late-rent", account_id: account.account_id, account_name: account.account_name,
+    posted_at: "2026-02-13", direction: "credit", classification: "rental_income", category: null,
+    amount: 2375, description: "Late January rent", rent_period_month: "2026-01-01", note: null
   }]
 };
 const writable = new Set(["real_estate_monthly_reviews", "real_estate_property_transactions"]);
@@ -59,10 +64,14 @@ function filtered(rows, params) {
   for (const [field, filter] of params) {
     if (["select", "order", "limit", "offset", "on_conflict", "columns"].includes(field)) continue;
     if (field === "or") {
-      const range = /^\(rent_period_month\.eq\.([\d-]+),and\(rent_period_month\.is\.null,posted_at\.gte\.([\d-]+),posted_at\.lte\.([\d-]+)\)\)$/.exec(filter);
-      if (range) rows = rows.filter(row => row.rent_period_month === range[1] ||
-        (row.rent_period_month == null && row.posted_at >= range[2] && row.posted_at <= range[3]));
-      else if (rows.length) throw new Error("Unsupported fixture OR filter " + filter);
+      const clauses = filter.slice(1, -1).split(/,(?![^()]*\))/);
+      rows = rows.filter(row => clauses.some(clause => {
+        const conditions = clause.startsWith("and(") ? clause.slice(4, -1).split(",") : [clause];
+        return conditions.every(condition => {
+          const separator = condition.indexOf(".");
+          return matches(row, condition.slice(0, separator), condition.slice(separator + 1));
+        });
+      }));
     } else rows = rows.filter(row => matches(row, field, filter));
   }
   return rows;

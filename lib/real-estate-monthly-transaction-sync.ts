@@ -113,11 +113,12 @@ export function getMonthlyRentCreditSyncDecisions({
 
   return credits.map((credit) => {
     const shouldAutoRecordRentalIncome = credit === singleCandidate && !credit.classification;
+    const postedMonth = credit.transaction.postedAt.slice(0, 7);
     return {
       ...credit,
       rentPeriodMonth: credit.classification?.rent_period_month ?? reviewMonth,
       shouldAutoRecordRentalIncome,
-      shouldCreatePendingReview: !credit.classification && !shouldAutoRecordRentalIncome
+      shouldCreatePendingReview: !credit.classification && !shouldAutoRecordRentalIncome && postedMonth <= reviewMonthPrefix
     };
   });
 }

@@ -85,7 +85,8 @@ export function isReviewMonthComplete(month: string, today = new Date()): boolea
     return false;
   }
 
-  const nextMonthStart = new Date(parts.year, parts.month, 1);
+  const nextMonthStart = new Date(2000, 0, 1);
+  nextMonthStart.setFullYear(parts.year, parts.month, 1);
 
   return today >= nextMonthStart;
 }

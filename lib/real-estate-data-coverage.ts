@@ -58,10 +58,9 @@ export interface RealEstateDataCoverageRangeDisplay {
 
 export function getMonthRange(month: string): { endDate: string; startDate: string } {
   const reviewMonth = normalizeReviewMonth(month);
-  const [year, monthNumber] = reviewMonth.split("-").map(Number);
-  const start = new Date(Date.UTC(year, monthNumber - 1, 1));
-  const nextMonth = new Date(Date.UTC(year, monthNumber, 1));
-  const end = new Date(nextMonth.getTime() - 24 * 60 * 60 * 1000);
+  const start = parseDate(`${reviewMonth}-01`);
+  const end = new Date(start);
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
 
   return {
     endDate: end.toISOString().slice(0, 10),

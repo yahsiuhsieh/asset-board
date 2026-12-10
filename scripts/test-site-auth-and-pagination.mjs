@@ -36,6 +36,17 @@ test("the site verifies the cookie signature and its full 24-hour lifetime", asy
   assert.equal(await auth.verifySiteAuthCookie(cookie), false);
 });
 
+test("login redirects preserve local paths and reject invalid path formats", async () => {
+  const { getSafeSiteAuthRedirectPath } = await loadModule("../lib/site-auth.ts", { TextEncoder, URL });
+  assert.equal(
+    getSafeSiteAuthRedirectPath("/real-estate?reviewMonth=2026-06#monthly-review"),
+    "/real-estate?reviewMonth=2026-06#monthly-review"
+  );
+  for (const path of ["real-estate", "//", "/\\", "/\t", "/\n"]) {
+    assert.equal(getSafeSiteAuthRedirectPath(path), "/", JSON.stringify(path));
+  }
+});
+
 test("report pagination reads the oldest rows even with a small database row limit", async () => {
   const { readAllRows } = await loadModule("../lib/supabase/server.ts");
   const source = Array.from({ length: 1500 }, (_, index) => index);

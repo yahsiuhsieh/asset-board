@@ -74,11 +74,20 @@ export function isSitePasswordConfigured(): boolean {
 }
 
 export function getSafeSiteAuthRedirectPath(value: string | null | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
     return "/";
   }
 
-  return value;
+  if (Array.from(value).some(character => {
+    const code = character.charCodeAt(0);
+    return code < 32 || code === 127;
+  })) {
+    return "/";
+  }
+
+  const base = "http://localhost";
+  const target = new URL(value, base);
+  return target.origin === base && !target.pathname.startsWith("//") ? value : "/";
 }
 
 export async function verifySitePassword(value: string): Promise<boolean> {

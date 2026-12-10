@@ -414,7 +414,42 @@ test("rent sync auto-records only same-month matching credits", () => {
   );
   assert.equal(byId.get("january-rent").shouldCreatePendingReview, true);
   assert.equal(byId.get("march-rent").shouldAutoRecordRentalIncome, false);
-  assert.equal(byId.get("march-rent").shouldCreatePendingReview, true);
+  assert.equal(byId.get("march-rent").shouldCreatePendingReview, false);
+});
+
+test("a next-month credit stays preview-only and can be auto-recorded in its posted month", () => {
+  const credit = bankTransaction({ id: "december-rent", postedAt: "2026-12-02" });
+  const input = {
+    hasExistingRentalIncome: false,
+    expectedAmount: 1800,
+    getClassification: () => null,
+    minimumAmount: 10,
+    tolerance: 0,
+    transactions: [credit]
+  };
+  const november = syncHelpers.getMonthlyRentCreditSyncDecisions({ ...input, reviewMonth: "2026-11-01" });
+  assert.equal(november.length, 1);
+  assert.equal(november[0].shouldAutoRecordRentalIncome, false);
+  assert.equal(november[0].shouldCreatePendingReview, false);
+
+  const december = syncHelpers.getMonthlyRentCreditSyncDecisions({
+    ...input,
+    reviewMonth: "2026-12-01"
+  });
+  assert.equal(december[0].shouldAutoRecordRentalIncome, true);
+  assert.equal(december[0].shouldCreatePendingReview, false);
+
+  const alreadyPending = syncHelpers.getMonthlyRentCreditSyncDecisions({
+    ...input,
+    reviewMonth: "2026-12-01",
+    getClassification: () => syncClassification({
+      id: "legacy-pending",
+      classification: null,
+      rent_period_month: "2026-11-01"
+    })
+  });
+  assert.equal(alreadyPending[0].shouldAutoRecordRentalIncome, false);
+  assert.equal(alreadyPending[0].shouldCreatePendingReview, false);
 });
 
 test("rent sync uses buffered credits only while rent is missing", () => {

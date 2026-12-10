@@ -14,7 +14,7 @@ import {
   calculateMonthlyNetCashFlow,
   calculatePropertyEquity
 } from "@/lib/calculations";
-import { getCurrentMonth } from "@/lib/real-estate-expenses";
+import { getMonthlyDataCoverageAssessment } from "@/lib/real-estate-data-coverage";
 import { getExternalMapUrl } from "@/lib/maps";
 import { getPropertyAnnualQualityResult } from "@/lib/real-estate-annual-quality";
 import type { RealEstateAssetDetail } from "@/types/wealth";
@@ -37,7 +37,7 @@ interface PropertyDetailPageProps {
   scene: PortfolioScene | null;
   annualReportYear: string;
   annualReportYears: string[];
-  initialReviewMonth?: string;
+  reviewMonth: string;
   requestedPerformanceYear?: string;
   property: RealEstateAssetDetail;
   propertyOptions: Array<Pick<RealEstateAssetDetail, "address" | "id" | "name">>;
@@ -80,7 +80,7 @@ export function PropertyDetailPage({
   scene,
   annualReportYear,
   annualReportYears,
-  initialReviewMonth,
+  reviewMonth,
   requestedPerformanceYear,
   property,
   propertyOptions,
@@ -110,10 +110,11 @@ export function PropertyDetailPage({
       </section>
       <PropertyPageNav assetId={property.id} section={section}/>
       {section === "performance" && <PerformanceSection property={property} annualReportYear={annualReportYear}
-        annualReportYears={annualReportYears} initialReviewMonth={initialReviewMonth} requestedPerformanceYear={requestedPerformanceYear}/>}
+        annualReportYears={annualReportYears} reviewMonth={reviewMonth} requestedPerformanceYear={requestedPerformanceYear}/>}
       {section === "monthly-review" && <section key={section} className={s.pageBody} id="monthly-review">
         <MonthlyReviewWorkspace
-          initialReviewMonth={initialReviewMonth}
+          assessment={getMonthlyReviewAssessment(property, reviewMonth)}
+          coverage={getMonthlyDataCoverageAssessment(property, reviewMonth)}
           property={property}
           propertyOptions={propertyOptions}
         />
@@ -126,8 +127,8 @@ export function PropertyDetailPage({
   );
 }
 
-function PerformanceSection({ property, annualReportYear, annualReportYears, initialReviewMonth, requestedPerformanceYear }:
-  Pick<PropertyDetailPageProps, "property" | "annualReportYear" | "annualReportYears" | "initialReviewMonth" | "requestedPerformanceYear">) {
+function PerformanceSection({ property, annualReportYear, annualReportYears, reviewMonth: month, requestedPerformanceYear }:
+  Pick<PropertyDetailPageProps, "property" | "annualReportYear" | "annualReportYears" | "reviewMonth" | "requestedPerformanceYear">) {
   const netCashFlow = calculateMonthlyNetCashFlow(property);
   const equity = calculatePropertyEquity(property);
   const cashFlow = getMonthlyCashFlowBreakdown(property.snapshots, property.propertyTransactions, property);
@@ -135,7 +136,6 @@ function PerformanceSection({ property, annualReportYear, annualReportYears, ini
   const performanceYears = Array.from(new Set([...cashFlow, ...history].map(p => p.date.slice(0, 4)))).sort().reverse();
   const year = requestedPerformanceYear && performanceYears.includes(requestedPerformanceYear)
     ? requestedPerformanceYear : performanceYears[0];
-  const month = initialReviewMonth ?? getCurrentMonth();
   const review = getMonthlyReviewAssessment(property, month);
   const monthLabel = new Date(month + "-01T12:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
   const collected = review.targetRent > 0 ? Math.min(100, 100 * review.rentCollected / review.targetRent) : 0;

@@ -9,6 +9,7 @@ import {
 import { getPortfolioScene, type PortfolioScene } from "@/lib/portfolio-scenes";
 import { getCurrentMonth, getExpenseTransactionsForMonth } from "@/lib/real-estate-expenses";
 import { getMonthRange } from "@/lib/real-estate-data-coverage";
+import { getTransactionReviewMonth } from "@/lib/real-estate-monthly-review";
 import { normalizeTransactionNote } from "@/lib/real-estate-transaction-notes";
 import type {
   RealEstateAsset,
@@ -425,7 +426,7 @@ async function getSnapshotRows(assetId: string): Promise<RealEstateMetricSnapsho
 
 async function getPropertyTransactionRows(
   scope: PropertyScope,
-  expenseMonth?: string
+  { expenseMonth, reviewMonth }: { expenseMonth?: string; reviewMonth?: string } = {}
 ): Promise<RealEstatePropertyTransactionRow[]> {
   if (scope !== "portfolio" && scope.length === 0) {
     return [];
@@ -467,13 +468,23 @@ async function getPropertyTransactionRows(
     query.eq("classification", "expense").eq("direction", "debit")
       .gte("posted_at", startDate).lte("posted_at", endDate);
   }
+  if (reviewMonth) {
+    const { startDate, endDate } = getMonthRange(reviewMonth);
+    const postedThisMonth = `posted_at.gte.${startDate},posted_at.lte.${endDate}`;
+    query.or([
+      `and(direction.eq.debit,${postedThisMonth})`,
+      `and(direction.eq.credit,rent_period_month.is.null,${postedThisMonth})`,
+      `and(direction.eq.credit,rent_period_month.eq.${startDate})`
+    ].join(","));
+  }
   const data = await readAllRows(query.returns<RealEstatePropertyTransactionRow[]>(), "Failed to load property transactions");
 
   return (data ?? []) as RealEstatePropertyTransactionRow[];
 }
 
 async function getMonthlyReviewRows(
-  scope: PropertyScope
+  scope: PropertyScope,
+  reviewMonth?: string
 ): Promise<RealEstateMonthlyReviewRow[]> {
   if (scope !== "portfolio" && scope.length === 0) {
     return [];
@@ -496,6 +507,7 @@ async function getMonthlyReviewRows(
     .order("review_month", { ascending: false })
     .order("id");
   if (scope !== "portfolio") query.in("asset_id", scope);
+  if (reviewMonth) query.eq("review_month", `${reviewMonth}-01`);
   const data = await readAllRows(query.returns<RealEstateMonthlyReviewRow[]>(), "Failed to load monthly reviews");
 
   return (data ?? []) as RealEstateMonthlyReviewRow[];
@@ -592,7 +604,7 @@ export async function getPortfolioProperties(
 
   const [properties, transactionRows, reviewRows, connectionRows] = await Promise.all([
     getPropertyRows().then(rows => Promise.all(rows.map(mapPropertyWithScene))),
-    getPropertyTransactionRows("portfolio", expenseMonth),
+    getPropertyTransactionRows("portfolio", { expenseMonth }),
     page === "overview" ? [] : getMonthlyReviewRows("portfolio"),
     page === "report" ? getBankConnectionRows("portfolio") : []
   ]);
@@ -618,7 +630,7 @@ export async function getPropertySettings(assetId: string) {
 
 type DetailSection = "performance" | "monthly-review" | "financial-details";
 
-async function loadPropertyDetail(assetId: string, section?: DetailSection) {
+async function loadPropertyDetail(assetId: string, section?: DetailSection, reviewMonth?: string) {
   const includeHistory = section === undefined || section === "performance";
   const includeReview = section !== "financial-details";
   if (isAssetBoardE2EFixtureMode()) {
@@ -628,7 +640,12 @@ async function loadPropertyDetail(assetId: string, section?: DetailSection) {
       ...property,
       snapshots: includeHistory ? property.snapshots : [],
       bankConnections: includeReview ? property.bankConnections : [],
-      monthlyReviews: includeReview ? property.monthlyReviews : [],
+      propertyTransactions: reviewMonth
+        ? property.propertyTransactions.filter(transaction => getTransactionReviewMonth(transaction) === reviewMonth)
+        : property.propertyTransactions,
+      monthlyReviews: includeReview
+        ? property.monthlyReviews?.filter(review => !reviewMonth || review.reviewMonth.slice(0, 7) === reviewMonth)
+        : [],
       scene: section ? await getPortfolioScene(property) : null
     };
   }
@@ -641,8 +658,8 @@ async function loadPropertyDetail(assetId: string, section?: DetailSection) {
     }),
     includeHistory ? getSnapshotRows(assetId) : [],
     includeReview ? getBankConnectionRows([assetId]) : [],
-    getPropertyTransactionRows([assetId]),
-    includeReview ? getMonthlyReviewRows([assetId]) : []
+    getPropertyTransactionRows([assetId], { reviewMonth }),
+    includeReview ? getMonthlyReviewRows([assetId], reviewMonth) : []
   ]);
   if (!property) return null;
 
@@ -655,8 +672,8 @@ async function loadPropertyDetail(assetId: string, section?: DetailSection) {
   };
 }
 
-export function getPropertyPageData(assetId: string, section: DetailSection) {
-  return loadPropertyDetail(assetId, section);
+export function getPropertyPageData(assetId: string, section: DetailSection, reviewMonth: string) {
+  return loadPropertyDetail(assetId, section, section === "monthly-review" ? reviewMonth : undefined);
 }
 
 export function getRealEstateAssetDetail(assetId: string): Promise<RealEstateAssetDetail | null> {

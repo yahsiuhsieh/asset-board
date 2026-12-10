@@ -1,5 +1,5 @@
 import {
-  fetchBankTransactions,
+  fetchPlaidBankTransactions,
   PlaidItemDisconnectedError,
   type BankTransaction,
   type BankTransactionProviderName
@@ -643,54 +643,14 @@ async function upsertRawBankTransactions({
   );
 }
 
-async function fetchLiveConnectedPropertyBankTransactions({
-  connections,
-  startDate,
-  endDate,
-  expectedRentAmount
-}: {
-  connections: PropertyBankConnectionRow[];
-  startDate: string;
-  endDate: string;
-  expectedRentAmount?: number;
-}) {
-  const transactionGroups = await Promise.all(
-    connections.map((connection) => {
-      if (connection.provider !== "plaid") {
-        throw new Error(`Unsupported bank connection provider: ${connection.provider}.`);
-      }
-
-      return fetchBankTransactions({
-        bankConnectionId: connection.id,
-        bankProvider: "plaid",
-        endDate,
-        expectedRentAmount,
-        plaidAccessToken: connection.access_token,
-        plaidAccountId: connection.account_id,
-        plaidAccountName: connection.account_name,
-        plaidProviderItemId: getRawProviderItemId(connection),
-        startDate
-      });
-    })
-  );
-
-  return {
-    provider:
-      transactionGroups.find((group) => group.provider === "plaid")?.provider ?? "plaid",
-    transactions: transactionGroups.flatMap((group) => group.transactions)
-  };
-}
-
 export async function syncPlaidRawBankTransactionsForConnections({
   connections,
   endDate,
-  expectedRentAmount,
   startDate,
   syncedAt
 }: {
   connections: PropertyBankConnectionRow[];
   endDate: string;
-  expectedRentAmount?: number;
   startDate: string;
   syncedAt: string;
 }): Promise<{
@@ -702,17 +662,17 @@ export async function syncPlaidRawBankTransactionsForConnections({
   const connectionTransactions = await Promise.all(
     connectionsToFetch.map(async (connection) => {
       try {
-        const result = await fetchLiveConnectedPropertyBankTransactions({
-          connections: [connection],
+        const transactions = await fetchPlaidBankTransactions({
+          bankConnectionId: connection.id,
           endDate,
-          expectedRentAmount,
+          plaidAccessToken: connection.access_token,
+          plaidAccountId: connection.account_id,
+          plaidAccountName: connection.account_name,
+          plaidProviderItemId: getRawProviderItemId(connection),
           startDate
         });
 
-        return {
-          connection,
-          transactions: result.transactions
-        };
+        return { connection, transactions };
       } catch (error) {
         if (error instanceof PlaidItemDisconnectedError) {
           await updatePlaidConnectionGroup({
@@ -851,13 +811,11 @@ async function loadRawBankTransactionsForConnections({
 async function fetchConnectedPropertyBankTransactions({
   connections,
   startDate,
-  endDate,
-  expectedRentAmount
+  endDate
 }: {
   connections: PropertyBankConnectionRow[];
   startDate: string;
   endDate: string;
-  expectedRentAmount?: number;
 }) {
   const now = new Date();
   const connectionsNeedingRefresh = connections.filter(
@@ -876,7 +834,6 @@ async function fetchConnectedPropertyBankTransactions({
     const syncResult = await syncPlaidRawBankTransactionsForConnections({
       connections: connectionsNeedingRefresh,
       endDate,
-      expectedRentAmount,
       startDate,
       syncedAt: now.toISOString()
     });
@@ -900,13 +857,11 @@ async function fetchConnectedPropertyBankTransactions({
 export async function fetchPropertyConnectedBankTransactions({
   assetId,
   startDate,
-  endDate,
-  expectedRentAmount
+  endDate
 }: {
   assetId: string;
   startDate: string;
   endDate: string;
-  expectedRentAmount?: number;
 }) {
   const connections = await loadPropertyBankConnections(assetId);
 
@@ -917,7 +872,6 @@ export async function fetchPropertyConnectedBankTransactions({
   return fetchConnectedPropertyBankTransactions({
     connections,
     endDate,
-    expectedRentAmount,
     startDate
   });
 }
@@ -1466,7 +1420,6 @@ export async function syncRentCreditsForReviewMonth({
   const transactionResult = await fetchPropertyConnectedBankTransactions({
     assetId,
     endDate,
-    expectedRentAmount: expectedAmount,
     startDate
   });
 
@@ -1596,11 +1549,11 @@ export async function syncRentCreditsForReviewMonth({
     hasRentalIncomeForReviewMonth = true;
   }
 
-  const sharedIgnoredTransactions = hasRentalIncomeForReviewMonth
-    ? transactionResult.transactions.filter(
-        (transaction) => transaction.postedAt.slice(0, 7) === matchMonth.slice(0, 7)
-      )
-    : transactionResult.transactions;
+  const reviewMonthPrefix = matchMonth.slice(0, 7);
+  const sharedIgnoredTransactions = transactionResult.transactions.filter(transaction => {
+    const postedMonth = transaction.postedAt.slice(0, 7);
+    return hasRentalIncomeForReviewMonth ? postedMonth === reviewMonthPrefix : postedMonth <= reviewMonthPrefix;
+  });
   const sharedIgnoredCount =
     await ignoreUnreviewedRentCreditsClaimedByOtherAssets({
       assetId,

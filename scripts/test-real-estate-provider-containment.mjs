@@ -63,47 +63,28 @@ function valuationInput(overrides = {}) {
   };
 }
 
-test("bank transaction provider does not fallback to mock when unset", async () => {
+test("Plaid is disabled when the bank provider setting is unset", async () => {
   const module = await loadTsModule("../lib/banking/transaction-provider.ts");
 
   delete module.env.BANK_TRANSACTION_PROVIDER;
   module.env.NODE_ENV = "test";
 
-  assert.equal(module.exports.getConfiguredBankTransactionProvider(), null);
   await assert.rejects(
-    () => module.exports.fetchBankTransactions(bankQuery()),
-    /Bank transaction provider is not configured/
+    () => module.exports.fetchPlaidBankTransactions(bankQuery()),
+    /Set BANK_TRANSACTION_PROVIDER to plaid/
   );
 });
 
-test("bank transaction provider rejects mock in production", async () => {
+test("the mock bank setting rejects Plaid calls in production", async () => {
   const module = await loadTsModule("../lib/banking/transaction-provider.ts");
 
   module.env.BANK_TRANSACTION_PROVIDER = "mock";
   module.env.NODE_ENV = "production";
 
-  assert.throws(
-    () => module.exports.getConfiguredBankTransactionProvider(),
-    /Mock bank transactions are disabled in production/
-  );
   await assert.rejects(
-    () => module.exports.fetchBankTransactions(bankQuery({ bankProvider: "mock" })),
-    /Mock bank transactions are disabled in production/
+    () => module.exports.fetchPlaidBankTransactions(bankQuery()),
+    /BANK_TRANSACTION_PROVIDER=mock disables Plaid/
   );
-});
-
-test("bank transaction provider allows explicit mock outside production", async () => {
-  const module = await loadTsModule("../lib/banking/transaction-provider.ts");
-
-  module.env.BANK_TRANSACTION_PROVIDER = "mock";
-  module.env.NODE_ENV = "test";
-
-  const result = await module.exports.fetchBankTransactions(
-    bankQuery({ expectedRentAmount: 3200 })
-  );
-
-  assert.equal(result.provider, "mock");
-  assert.ok(result.transactions.some((transaction) => transaction.amount === 3200));
 });
 
 test("bank transaction provider rejects Plaid when credentials are missing", async () => {
@@ -114,18 +95,52 @@ test("bank transaction provider rejects Plaid when credentials are missing", asy
   delete module.env.PLAID_CLIENT_ID;
   delete module.env.PLAID_SECRET;
 
-  assert.equal(module.exports.getConfiguredBankTransactionProvider(), "plaid");
   await assert.rejects(
     () =>
-      module.exports.fetchBankTransactions(
+      module.exports.fetchPlaidBankTransactions(
         bankQuery({
-          bankProvider: "plaid",
           plaidAccessToken: "access-sandbox",
           plaidAccountId: "account-id"
         })
       ),
     /Plaid is not configured.*PLAID_CLIENT_ID/
   );
+});
+
+test("Plaid stops at an incomplete page and rejects the partial transaction list", async () => {
+  const offsets = [];
+  const module = await loadTsModule("../lib/banking/transaction-provider.ts", (specifier) => {
+    const sdk = require(specifier);
+    if (specifier !== "plaid") return sdk;
+    return {
+      ...sdk,
+      PlaidApi: class {
+        async transactionsGet({ options }) {
+          offsets.push(options.offset);
+          assert.ok(offsets.length <= 2, "The client retried an empty page.");
+          return {
+            data: {
+              transactions: options.offset === 0 ? [{}] : [],
+              total_transactions: 2
+            }
+          };
+        }
+      }
+    };
+  });
+  Object.assign(module.env, {
+    BANK_TRANSACTION_PROVIDER: "plaid",
+    PLAID_CLIENT_ID: "fixture-client",
+    PLAID_SECRET: "fixture-secret",
+    PLAID_ENV: "sandbox"
+  });
+
+  await assert.rejects(() => module.exports.fetchPlaidBankTransactions(bankQuery({
+    plaidAccessToken: "fixture-token",
+    plaidAccountId: "fixture-account",
+    plaidAccountName: "Fixture Checking"
+  })), /Plaid returned an incomplete transaction list/);
+  assert.deepEqual(offsets, [0, 1]);
 });
 
 test("Plaid reconnect and item removal require an access token before API calls", async () => {
@@ -168,10 +183,9 @@ test("bank transaction provider does not accept retired provider names", async (
   module.env.BANK_TRANSACTION_PROVIDER = retiredProvider;
   module.env.NODE_ENV = "test";
 
-  assert.equal(module.exports.getConfiguredBankTransactionProvider(), null);
   await assert.rejects(
-    () => module.exports.fetchBankTransactions(bankQuery({ bankProvider: retiredProvider })),
-    /Bank transaction provider is not configured/
+    () => module.exports.fetchPlaidBankTransactions(bankQuery()),
+    /Set BANK_TRANSACTION_PROVIDER to plaid/
   );
 });
 
@@ -536,8 +550,7 @@ test("a stored Plaid connection cannot override mock mode", async () => {
   module.env.BANK_TRANSACTION_PROVIDER = "mock";
   module.env.NODE_ENV = "test";
   await assert.rejects(
-    module.exports.fetchBankTransactions(bankQuery({
-      bankProvider: "plaid",
+    module.exports.fetchPlaidBankTransactions(bankQuery({
       plaidAccessToken: "fixture-token",
       plaidAccountId: "fixture-account"
     })),
