@@ -1,3 +1,4 @@
+import { getMonthRange } from "@/lib/months";
 import {
   getPropertyReviewMonths,
   isReviewMonthComplete,
@@ -54,18 +55,6 @@ export interface RealEstateDataCoverageRangeDisplay {
   missingRanges: RealEstateDataCoverageDateRange[];
   syncedStartPercent: number;
   syncedWidthPercent: number;
-}
-
-export function getMonthRange(month: string): { endDate: string; startDate: string } {
-  const reviewMonth = normalizeReviewMonth(month);
-  const start = parseDate(`${reviewMonth}-01`);
-  const end = new Date(start);
-  end.setUTCMonth(end.getUTCMonth() + 1, 0);
-
-  return {
-    endDate: end.toISOString().slice(0, 10),
-    startDate: start.toISOString().slice(0, 10)
-  };
 }
 
 function parseDate(value: string): Date {

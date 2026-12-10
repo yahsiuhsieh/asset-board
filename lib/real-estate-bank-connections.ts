@@ -14,6 +14,29 @@ export interface ReusablePlaidBankConnectionRow {
   status: string;
 }
 
+interface RawSyncWindow {
+  last_synced_at: string | null;
+  raw_transactions_synced_start_date: string | null;
+  raw_transactions_synced_end_date: string | null;
+}
+
+export interface BankConnectionPublicRow extends Omit<ReusablePlaidBankConnectionRow, "access_token" | "provider" | "status">, RawSyncWindow {
+  provider: "plaid";
+  status: "active" | "disconnected";
+  connected_at: string;
+}
+
+export interface PropertyBankConnectionRow extends ReusablePlaidBankConnectionRow, RawSyncWindow {}
+
+const BANK_CONNECTION_IDENTITY_COLUMNS =
+  "id, asset_id, provider, account_id, account_name, account_type, account_subtype, institution_name, institution_id, last_four, provider_item_id, status";
+const BANK_CONNECTION_SYNC_COLUMNS =
+  "last_synced_at, raw_transactions_synced_start_date, raw_transactions_synced_end_date";
+
+export const BANK_CONNECTION_PUBLIC_COLUMNS = `${BANK_CONNECTION_IDENTITY_COLUMNS}, connected_at, ${BANK_CONNECTION_SYNC_COLUMNS}`;
+export const BANK_CONNECTION_REUSE_COLUMNS = `${BANK_CONNECTION_IDENTITY_COLUMNS}, access_token`;
+export const BANK_CONNECTION_SERVER_COLUMNS = `${BANK_CONNECTION_REUSE_COLUMNS}, ${BANK_CONNECTION_SYNC_COLUMNS}`;
+
 export interface LinkablePlaidBankConnectionOption {
   sourceConnectionId: string;
   accountName: string;
@@ -26,15 +49,9 @@ export interface LinkablePlaidBankConnectionOption {
   linkedPropertyCount: number;
 }
 
-export interface PlaidAccountSyncConnection {
-  access_token: string;
-  account_id: string;
-  last_synced_at: string | null;
-  provider_item_id: string;
-  raw_transactions_synced_end_date: string | null;
-  raw_transactions_synced_start_date: string | null;
-  status: string;
-}
+type PlaidAccountSyncConnection = Pick<ReusablePlaidBankConnectionRow,
+  "access_token" | "account_id" | "provider_item_id" | "status"
+> & RawSyncWindow;
 
 export function getPlaidItemConnectionKey(
   connection: Pick<ReusablePlaidBankConnectionRow, "access_token" | "provider_item_id">

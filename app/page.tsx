@@ -6,7 +6,7 @@ import { getOverviewSampleAssets } from "@/lib/e2e-fixtures";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const realEstateAssets = await getPortfolioProperties("overview");
+  const { properties: realEstateAssets } = await getPortfolioProperties("overview");
 
   const samples = getOverviewSampleAssets();
   return <OverviewDashboard assets={[...realEstateAssets, ...samples]} sampleClasses={samples.map(asset => asset.type)} />;

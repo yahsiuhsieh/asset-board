@@ -1,5 +1,3 @@
-import type { LucideIcon } from "lucide-react";
-
 export type AssetType = "stock" | "crypto" | "real-estate" | "car" | "cash";
 
 export interface BaseAsset {
@@ -71,9 +69,8 @@ export interface RealEstateBankConnection {
   rawTransactionsSyncedEndDate: string | null;
 }
 
-export type RealEstateDataSource = "manual" | "chase";
 export type ValuationProvider = "mock" | "provider";
-export type RealEstateSource = RealEstateDataSource | ValuationProvider;
+export type RealEstateSource = "manual" | "chase" | ValuationProvider;
 
 export type RealEstateBankTransactionDirection = "credit" | "debit";
 export type RealEstateTransactionClassification =
@@ -179,11 +176,3 @@ export type Asset =
   | RealEstateAsset
   | CarAsset
   | CashAsset;
-
-export interface SummaryCardMetric {
-  id: string;
-  title: string;
-  value: string;
-  icon: LucideIcon;
-  tone?: "neutral" | "positive" | "warning";
-}

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { expenseCategoryLabels } from "@/lib/real-estate-expenses";
-import { monthlyExpenseCategoryKeys, type MonthlyCashFlowPoint } from "@/lib/real-estate-history";
+import { expenseCategories, expenseCategoryLabels } from "@/lib/real-estate-expenses";
+import type { MonthlyCashFlowPoint } from "@/lib/real-estate-history";
 import { axisMoney, axisMonth, PerformanceTooltip } from "./PerformanceTooltip";
 import s from "./detail.module.css";
 
@@ -123,7 +123,7 @@ export function MonthlyCashFlowChart({ points, year }: { points: MonthlyCashFlow
     chart.current?.querySelector<SVGRectElement>('[data-month="' + next + '"]')?.focus();
   }
   const ticks = Array.from({length: Math.round((high+low)/interval)+1}, (_, i) => high - i*interval);
-  const expenses: [string, number][] = selected ? monthlyExpenseCategoryKeys
+  const expenses: [string, number][] = selected ? expenseCategories
     .filter(k => selected.operating[k] > 0).map(k => [expenseCategoryLabels[k], selected.operating[k]]) : [];
   if (selected?.mortgage) expenses.push(["Mortgage payment", selected.mortgage]);
   expenses.sort((a,b) => b[1]-a[1]);

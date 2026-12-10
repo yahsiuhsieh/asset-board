@@ -1,3 +1,22 @@
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const currencyFormatter = new Intl.NumberFormat("en-US", {
+  currency: "USD",
+  maximumFractionDigits: 0,
+  style: "currency"
+});
+
+export function formatEmailCurrency(value: number): string {
+  return currencyFormatter.format(value);
+}
+
 export interface ReportEmailContent {
   html: string;
   subject: string;

@@ -1,5 +1,5 @@
 import type { MonthlyReviewAssessment } from "@/lib/real-estate-monthly-review";
-import { sendReportEmail, type ReportEmailContent, type ReportEmailSendResult } from "@/lib/report-email";
+import { escapeHtml, formatEmailCurrency, sendReportEmail, type ReportEmailContent, type ReportEmailSendResult } from "@/lib/report-email";
 export interface MonthlyReviewEmailPropertySummary {
   assetId: string;
   blockers: string[];
@@ -28,15 +28,6 @@ export interface MonthlyReviewEmailSummary {
 export type MonthlyReviewEmailRenderResult = ReportEmailContent;
 export type MonthlyReviewEmailSendResult = ReportEmailSendResult;
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function getStatusLabel(status: string): string {
   if (status === "closed") {
     return "Closed";
@@ -44,10 +35,6 @@ function getStatusLabel(status: string): string {
 
   if (status === "would_close") {
     return "Would close";
-  }
-
-  if (status === "error") {
-    return "Needs review";
   }
 
   return "Needs review";
@@ -65,16 +52,6 @@ function getStatusColor(status: string): { background: string; color: string } {
     background: "#fee2e2",
     color: "#991b1b"
   };
-}
-
-const currencyFormatter = new Intl.NumberFormat("en-US", {
-  currency: "USD",
-  maximumFractionDigits: 0,
-  style: "currency"
-});
-
-function formatCurrency(value: number): string {
-  return currencyFormatter.format(value);
 }
 
 interface PropertyDetailLine {
@@ -97,7 +74,7 @@ function getPropertyDetails(
     {
       isWarning: Boolean(property.rentVariance) || shouldHighlightRent(property),
       label: "Rent received",
-      value: `${formatCurrency(property.rentCollected)} / ${formatCurrency(
+      value: `${formatEmailCurrency(property.rentCollected)} / ${formatEmailCurrency(
         property.targetRent
       )}`
     },
@@ -105,7 +82,7 @@ function getPropertyDetails(
     {
       isWarning: false,
       label: "Recorded expenses",
-      value: formatCurrency(property.recordedExpenses)
+      value: formatEmailCurrency(property.recordedExpenses)
     },
     {
       isWarning: false,

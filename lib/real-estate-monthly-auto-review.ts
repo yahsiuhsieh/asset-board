@@ -1,3 +1,4 @@
+import { parseMonthKey } from "@/lib/months";
 import { getRealEstateAssetsWithCoverPhoto } from "@/lib/real-estate";
 import {
   sendMonthlyReviewEmail,
@@ -72,19 +73,9 @@ interface MonthlyAutoReviewDependencies {
 }
 
 export function normalizeAutoReviewMonth(reviewMonth: string): string {
-  if (/^\d{4}-\d{2}$/.test(reviewMonth)) {
-    return reviewMonth;
-  }
-
-  if (/^\d{4}-\d{2}-01$/.test(reviewMonth)) {
-    return reviewMonth.slice(0, 7);
-  }
-
-  throw new Error("reviewMonth must use YYYY-MM.");
-}
-
-export function getAutoReviewMonthDate(reviewMonth: string): string {
-  return `${normalizeAutoReviewMonth(reviewMonth)}-01`;
+  const month = parseMonthKey(reviewMonth);
+  if (!month) throw new Error("reviewMonth must use YYYY-MM.");
+  return month;
 }
 
 export function getPreviousReviewMonth(now = new Date()): string {
@@ -280,7 +271,7 @@ export async function runMonthlyRealEstateAutoReview({
   const normalizedReviewMonth = normalizeAutoReviewMonth(
     reviewMonth ?? getPreviousReviewMonth(now)
   );
-  const reviewMonthDate = getAutoReviewMonthDate(normalizedReviewMonth);
+  const reviewMonthDate = `${normalizedReviewMonth}-01`;
   const appUrl = process.env.ASSETBOARD_APP_URL?.trim() ?? "";
   const loadProperties =
     dependencies.loadProperties ?? getRealEstateAssetsWithCoverPhoto;

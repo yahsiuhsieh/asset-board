@@ -90,11 +90,13 @@ test.describe("real estate browser smoke", () => {
     await expect(settings).toHaveText("");
     await expect(settings.locator("svg")).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Property pages" });
+    await hero.evaluate(element => { element.setAttribute("data-fixture-mounted", "true"); });
     await expect(nav.locator("a svg")).toHaveCount(3);
     await expect(page.locator("#monthly-review, #financial-details")).toHaveCount(0);
     await page.getByRole("link", { name: "Open monthly review" }).click();
     await expect(nav.getByRole("link", { name: "Monthly Review" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Monthly Review" })).toBeVisible();
+    await expect(hero).toHaveAttribute("data-fixture-mounted", "true");
     await expect(hero).toHaveCSS("height", height);
     await expect(propertyName).toHaveCSS("font-size", titleSize);
     await expect(settings).toHaveText("");
@@ -230,6 +232,12 @@ test.describe("real estate browser smoke", () => {
     await expect(months.first()).toHaveAttribute("aria-pressed", "true");
     await expect(chart.getByText("Mortgage payment")).toBeVisible();
     const trigger = page.getByRole("button", { name: "Property performance year, 2026", exact: true });
+    const valueChart = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Value, Mortgage & Equity" }) });
+    const valuePoints = valueChart.getByRole("button", { name: /Value, mortgage and equity on/ });
+    await valuePoints.last().focus();
+    await expect(valueChart.getByRole("tooltip").locator("dt")).toHaveText(["Current Value", "Mortgage Balance", "Equity"]);
+    await valuePoints.last().press("ArrowLeft");
+    await expect(valuePoints.nth(await valuePoints.count() - 2)).toBeFocused();
     await trigger.click();
     await page.getByRole("menuitemradio", { name: "2025" }).click();
     await expect(page).toHaveURL(/performanceYear=2025/);

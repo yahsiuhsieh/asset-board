@@ -1,121 +1,17 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
-async function loadTsModule(path, requireMap = {}) {
-  const source = await readFile(new URL(path, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      Date,
-      fetch: async () => {
-        throw new Error("Unexpected fetch call.");
-      },
-      Intl,
-      URLSearchParams,
-      exports: module.exports,
-      module,
-      require: (id) => {
-        if (id in requireMap) {
-          return requireMap[id];
-        }
-
-        throw new Error(`Unexpected import in test module: ${id}`);
-      }
-    },
-    {
-      filename: path
-    }
-  );
-
-  return module.exports;
-}
-
-const transactionNoteHelpers = await loadTsModule(
-  "../lib/real-estate-transaction-notes.ts"
-);
-const annualPeriodHelpers = await loadTsModule(
-  "../lib/real-estate-annual-period.ts"
-);
-const monthlyReviewHelpers = await loadTsModule(
-  "../lib/real-estate-monthly-review.ts"
-);
-const dataCoverageHelpers = await loadTsModule(
-  "../lib/real-estate-data-coverage.ts",
-  {
-    "@/lib/real-estate-monthly-review": monthlyReviewHelpers
-  }
-);
-const annualQualityHelpers = await loadTsModule(
-  "../lib/real-estate-annual-quality.ts",
-  {
-    "@/lib/real-estate-annual-period": annualPeriodHelpers,
-    "@/lib/real-estate-data-coverage": dataCoverageHelpers,
-    "@/lib/real-estate-monthly-review": monthlyReviewHelpers
-  }
-);
-const annualQualityDisplayHelpers = await loadTsModule(
-  "../lib/real-estate-annual-quality-display.ts",
-  {
-    "@/lib/real-estate-annual-quality": annualQualityHelpers
-  }
-);
-const annualStatementHelpers = await loadTsModule(
-  "../lib/real-estate-annual-statement.ts",
-  {
-    "@/lib/real-estate-annual-period": annualPeriodHelpers,
-    "@/lib/real-estate-transaction-notes": transactionNoteHelpers
-  }
-);
-const transactionExportHelpers = await loadTsModule(
-  "../lib/real-estate-transaction-export.ts",
-  {
-    "@/lib/real-estate-annual-period": annualPeriodHelpers,
-    "@/lib/real-estate-transaction-notes": transactionNoteHelpers
-  }
-);
-const annualReportHelpers = await loadTsModule(
-  "../lib/real-estate-annual-report.ts",
-  {
-    "@/lib/real-estate-annual-period": annualPeriodHelpers,
-    "@/lib/real-estate-annual-quality": annualQualityHelpers,
-    "@/lib/real-estate-annual-statement": annualStatementHelpers,
-    "@/lib/real-estate-transaction-export": transactionExportHelpers
-  }
-);
-const semiannualEmailHelpers = await loadTsModule(
-  "../lib/real-estate-semiannual-report-email.ts",
-  {
-    "@/lib/report-email": await loadTsModule("../lib/report-email.ts"),
-    "@/lib/real-estate-annual-quality": annualQualityHelpers,
-    "@/lib/real-estate-annual-quality-display": annualQualityDisplayHelpers
-  }
-);
-const semiannualHelpers = await loadTsModule(
-  "../lib/real-estate-semiannual-report.ts",
-  {
+const semiannualEmailHelpers = loadTs("lib/real-estate-semiannual-report-email.ts");
+const semiannualHelpers = loadTs("lib/real-estate-semiannual-report.ts", {
+  mocks: {
     "@/lib/real-estate": {
       getRealEstateAssetsWithCoverPhoto: async () => {
-        throw new Error("loadProperties dependency was not provided.");
+        throw new Error("Provide the loadProperties dependency.");
       }
-    },
-    "@/lib/real-estate-annual-period": annualPeriodHelpers,
-    "@/lib/real-estate-annual-quality": annualQualityHelpers,
-    "@/lib/real-estate-annual-report": annualReportHelpers,
-    "@/lib/real-estate-semiannual-report-email": semiannualEmailHelpers
+    }
   }
-);
+});
 
 function monthString(year, month) {
   return `${year}-${String(month).padStart(2, "0")}`;

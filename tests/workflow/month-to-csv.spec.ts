@@ -87,3 +87,18 @@ test("find December rent, classify a debit, close the month and reconcile the an
     ["2025-12-16", "expense", "utilities", "December utilities", "", "Fixture Checking", "142.18", "Workflow Duplex"]
   ]);
 });
+
+test("an expense rule for a closed property leaves the debit pending and other rules still run", async ({ page }) => {
+  await page.goto("/real-estate/fixture-workflow/monthly-review?reviewMonth=2026-01");
+  await page.getByRole("button", { name: "Find transactions" }).click();
+  const dialog = page.getByRole("dialog", { name: "Classify expenses" });
+  await dialog.getByRole("button", { name: "Search bank debits" }).click();
+  await expect(dialog.getByText(/rules that target a closed month need manual classification/)).toBeVisible();
+  await dialog.getByText("Unclassified Transactions (1)").click();
+  await expect(dialog.getByText("Shared water bill", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await expect(page.getByText("−$53.00", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("1 to classify", { exact: true })).toBeVisible();
+  await expect(page.getByText("−$53.00", { exact: true })).toBeVisible();
+});

@@ -14,22 +14,10 @@ import {
   PLAID_LINK_CONNECTION_ID_STORAGE_KEY,
   PLAID_LINK_MODE_STORAGE_KEY,
   PLAID_LINK_TOKEN_STORAGE_KEY,
+  clearPlaidOAuthState,
+  getSelectedPlaidAccountIds,
   type PlaidLinkMode
-} from "@/components/real-estate/plaid-link-storage";
-import type { PlaidLinkMetadata } from "@/components/real-estate/plaid-link-types";
-
-function getSelectedPlaidAccountIds(metadata: PlaidLinkMetadata): string[] {
-  return (metadata.accounts ?? [])
-    .map((account) => account.id ?? account.account_id ?? "")
-    .filter(Boolean);
-}
-
-function clearStoredPlaidLinkState() {
-  window.localStorage.removeItem(PLAID_LINK_ASSET_ID_STORAGE_KEY);
-  window.localStorage.removeItem(PLAID_LINK_CONNECTION_ID_STORAGE_KEY);
-  window.localStorage.removeItem(PLAID_LINK_MODE_STORAGE_KEY);
-  window.localStorage.removeItem(PLAID_LINK_TOKEN_STORAGE_KEY);
-}
+} from "@/components/real-estate/plaid-link";
 
 function getStoredPlaidLinkMode(): PlaidLinkMode {
   const storedMode = window.localStorage.getItem(PLAID_LINK_MODE_STORAGE_KEY);
@@ -90,7 +78,7 @@ export function PlaidOAuthCallback() {
 
           void completePlaidReconnect(storedAssetId, connectionId ?? "").then((result) => {
             if (result.status === "success") {
-              clearStoredPlaidLinkState();
+              clearPlaidOAuthState();
               setStatus("success");
               setMessage(result.message || "Bank account reconnected.");
               router.replace(`/real-estate/${encodeURIComponent(storedAssetId)}/settings/bank`);
@@ -118,7 +106,7 @@ export function PlaidOAuthCallback() {
           getSelectedPlaidAccountIds(metadata)
         ).then((result) => {
           if (result.status === "success") {
-            clearStoredPlaidLinkState();
+            clearPlaidOAuthState();
             setStatus("success");
             setMessage(result.message || "Bank connection saved.");
             router.replace(`/real-estate/${encodeURIComponent(storedAssetId)}/settings/bank`);
@@ -131,7 +119,7 @@ export function PlaidOAuthCallback() {
         });
       },
       onExit: (error) => {
-        clearStoredPlaidLinkState();
+        clearPlaidOAuthState();
         setStatus("error");
         setMessage(
           error?.display_message ||

@@ -1,4 +1,4 @@
-import { sendReportEmail, type ReportEmailContent, type ReportEmailSendResult } from "@/lib/report-email";
+import { escapeHtml, formatEmailCurrency, sendReportEmail, type ReportEmailContent, type ReportEmailSendResult } from "@/lib/report-email";
 import { getAnnualQualityIssueDisplay } from "@/lib/real-estate-annual-quality-display";
 import type { AnnualQualityIssue } from "@/lib/real-estate-annual-quality";
 
@@ -41,25 +41,6 @@ export interface SemiannualReportEmailSummary {
 
 export type SemiannualReportEmailRenderResult = ReportEmailContent;
 export type SemiannualReportEmailSendResult = ReportEmailSendResult;
-
-const currencyFormatter = new Intl.NumberFormat("en-US", {
-  currency: "USD",
-  maximumFractionDigits: 0,
-  style: "currency"
-});
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function formatCurrency(value: number): string {
-  return currencyFormatter.format(value);
-}
 
 function getStatusLabel(
   status: SemiannualReportEmailPropertySummary["status"]
@@ -129,19 +110,19 @@ function getPropertyMetrics(
   return [
     {
       label: "Rent collected",
-      value: formatCurrency(property.rentCollected)
+      value: formatEmailCurrency(property.rentCollected)
     },
     {
       label: "Operating expenses",
-      value: formatCurrency(property.operatingExpenses)
+      value: formatEmailCurrency(property.operatingExpenses)
     },
     {
       label: "NOI",
-      value: formatCurrency(property.noi)
+      value: formatEmailCurrency(property.noi)
     },
     {
       label: "Cash flow after debt",
-      value: formatCurrency(property.cashFlowAfterDebtService)
+      value: formatEmailCurrency(property.cashFlowAfterDebtService)
     },
     {
       label: "Expense transactions",
@@ -167,12 +148,12 @@ export function renderSemiannualReportEmail(
     : "Annual report output is ready for review.";
   const portfolioMetrics = [
     ["Properties", String(summary.portfolio.propertyCount)],
-    ["Rent collected", formatCurrency(summary.portfolio.rentCollected)],
-    ["Operating expenses", formatCurrency(summary.portfolio.operatingExpenses)],
-    ["NOI", formatCurrency(summary.portfolio.noi)],
+    ["Rent collected", formatEmailCurrency(summary.portfolio.rentCollected)],
+    ["Operating expenses", formatEmailCurrency(summary.portfolio.operatingExpenses)],
+    ["NOI", formatEmailCurrency(summary.portfolio.noi)],
     [
       "Cash flow after debt",
-      formatCurrency(summary.portfolio.cashFlowAfterDebtService)
+      formatEmailCurrency(summary.portfolio.cashFlowAfterDebtService)
     ],
     ["Transactions", String(summary.portfolio.transactionCount)]
   ];

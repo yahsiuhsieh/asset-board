@@ -1,12 +1,12 @@
+import { expenseCategories } from "@/lib/real-estate-expenses";
 import { getTransactionNoteCsvValue } from "@/lib/real-estate-transaction-notes";
 import {
-  isMonthInAnnualReportPeriod,
+  getPeriodTransactions,
   normalizeAnnualReportThroughMonth
 } from "@/lib/real-estate-annual-period";
 import type {
   RealEstateAssetDetail,
   RealEstateExpenseCategory,
-  RealEstatePropertyTransaction,
   RealEstateRentalStatus
 } from "@/types/wealth";
 
@@ -60,15 +60,6 @@ export interface RealEstateAnnualReportTransactionRow {
   propertyAddress: string;
 }
 
-export const annualStatementExpenseCategories: RealEstateExpenseCategory[] = [
-  "taxes",
-  "insurance",
-  "maintenance",
-  "hoa",
-  "utilities",
-  "other"
-];
-
 const portfolioAnnualStatementCsvHeaders = [
   "property name",
   "property address",
@@ -110,10 +101,6 @@ function getCurrentYearMonth(today = new Date()): { year: number; month: number 
     year: today.getFullYear(),
     month: today.getMonth() + 1
   };
-}
-
-function getTransactionYear(transaction: RealEstatePropertyTransaction): string {
-  return transaction.postedAt.slice(0, 4);
 }
 
 export function getAnnualStatementMonthCount(
@@ -166,22 +153,6 @@ export function getAnnualStatementMonthCount(
   }
 
   return endMonth - startMonth + 1;
-}
-
-function getAnnualTransactions(
-  property: Pick<RealEstateAssetDetail, "propertyTransactions">,
-  year: string,
-  throughMonth?: string | null
-): RealEstatePropertyTransaction[] {
-  return property.propertyTransactions.filter(
-    (transaction) =>
-      getTransactionYear(transaction) === year &&
-      isMonthInAnnualReportPeriod({
-        month: transaction.postedAt,
-        throughMonth,
-        year
-      })
-  );
 }
 
 function getQualityCounts(
@@ -238,13 +209,13 @@ export function getPortfolioAnnualStatement(
     year
   );
   const propertyRows = properties.map((property) => {
-    const annualTransactions = getAnnualTransactions(
-      property,
+    const annualTransactions = getPeriodTransactions(
+      property.propertyTransactions,
       year,
       normalizedThroughMonth
     );
     const categoryTotals = Object.fromEntries(
-      annualStatementExpenseCategories.map((category) => [category, 0])
+      expenseCategories.map((category) => [category, 0])
     ) as Record<RealEstateExpenseCategory, number>;
     const rentCollected = sum(
       annualTransactions
@@ -265,7 +236,7 @@ export function getPortfolioAnnualStatement(
     }
 
     const totalOperatingExpenses = sum(
-      annualStatementExpenseCategories.map((category) => categoryTotals[category])
+      expenseCategories.map((category) => categoryTotals[category])
     );
     const noi = rentCollected - totalOperatingExpenses;
     const scheduledDebtService =
@@ -460,18 +431,6 @@ function serializeCsvRows(
   return `${csvRows
     .map((row) => row.map((field) => escapeCsvField(field)).join(","))
     .join("\r\n")}\r\n`;
-}
-
-export function serializePortfolioAnnualStatementCsv(
-  statement: RealEstateAnnualStatement
-): string {
-  const csvRows = [
-    portfolioAnnualStatementCsvHeaders,
-    getPropertySummaryCsvRow(statement.totalRow),
-    ...statement.propertyRows.map(getPropertySummaryCsvRow)
-  ];
-
-  return serializeCsvRows(csvRows);
 }
 
 export function serializePortfolioAnnualReportCsv(

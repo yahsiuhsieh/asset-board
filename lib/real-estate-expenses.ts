@@ -1,4 +1,5 @@
-import type { RealEstatePropertyTransaction } from "@/types/wealth";
+import { getCurrentMonth } from "@/lib/months";
+import type { RealEstateExpenseCategory, RealEstatePropertyTransaction } from "@/types/wealth";
 
 export const expenseCategoryLabels = {
   taxes: "Taxes",
@@ -9,12 +10,7 @@ export const expenseCategoryLabels = {
   other: "Other"
 } as const;
 
-export function getCurrentMonth(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-
-  return `${now.getFullYear()}-${month}`;
-}
+export const expenseCategories = Object.keys(expenseCategoryLabels) as RealEstateExpenseCategory[];
 
 export function getExpenseTransactionsForMonth(
   transactions: RealEstatePropertyTransaction[] = [],
@@ -36,13 +32,6 @@ export function getRecordedExpensesForMonth(
     (total, transaction) => total + transaction.amount,
     0
   );
-}
-
-export function hasRecordedExpensesForMonth(
-  transactions: RealEstatePropertyTransaction[] = [],
-  month = getCurrentMonth()
-): boolean {
-  return getExpenseTransactionsForMonth(transactions, month).length > 0;
 }
 
 export function getElapsedMonthsInYear(month = getCurrentMonth()): number {

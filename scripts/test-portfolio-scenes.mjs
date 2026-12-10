@@ -1,31 +1,24 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
-
-const source = await readFile(new URL("../lib/portfolio-scenes.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-});
+import { loadTs } from "./support/load-ts.mjs";
 
 function deployedScenes(metadata) {
-  const exports = {};
-  vm.runInNewContext(outputText, {
-    exports,
-    require(name) {
-      if (name === "node:fs/promises" || name === "node:path") return {};
-      assert.equal(name, "@/lib/supabase/server");
-      return { createServerSupabaseClient: () => ({ storage: { from(bucket) {
-        assert.equal(bucket, "property-photos");
-        return { async info(key) {
-          assert.equal(key, "fixture/aerial/home.webp");
-          return { data: { metadata } };
-        } };
-      } } }) };
+  const { getPortfolioScene } = loadTs("lib/portfolio-scenes.ts", {
+    mocks: {
+      "node:fs/promises": {},
+      "node:path": {},
+      "@/lib/supabase/server": {
+        createServerSupabaseClient: () => ({ storage: { from(bucket) {
+          assert.equal(bucket, "property-photos");
+          return { async info(key) {
+            assert.equal(key, "fixture/aerial/home.webp");
+            return { data: { metadata } };
+          } };
+        } } })
+      }
     }
   });
-  return exports.getPortfolioScene;
+  return getPortfolioScene;
 }
 
 const property = { latitude: 34, longitude: -117,
@@ -41,4 +34,36 @@ test("a deployed aerial uses its private cover and camera framing without local 
 test("incomplete aerial metadata leaves the signed cover available as a regular photo", async () => {
   const scene = await deployedScenes({ aspect: 3, x: 2, y: 0.5, credit: "" })(property);
   assert.equal(scene, null);
+});
+
+
+test("photo signing batches new paths and reuses URLs only within their lifetime", async () => {
+  let now = 0;
+  const requests = [];
+  const { getSignedPropertyPhotoUrls } = loadTs("lib/property-photos.ts", {
+    globals: { Date: { now: () => now } },
+    mocks: {
+      "@/lib/supabase/server": {
+        createServerSupabaseClient: () => ({ storage: { from() {
+          return {
+            async createSignedUrls(paths, lifetime) {
+              requests.push({ paths: Array.from(paths), lifetime });
+              return { data: paths.map(path => ({ path, signedUrl: path + "?" + now })) };
+            },
+            async createSignedUrl(path, lifetime) {
+              requests.push({ paths: [path], lifetime });
+              return { data: { signedUrl: path + "?" + now } };
+            }
+          };
+        } } })
+      }
+    }
+  });
+
+  await getSignedPropertyPhotoUrls(["a", "b", "a"]);
+  now = 30 * 60 * 1000;
+  assert.equal((await getSignedPropertyPhotoUrls(["a"])).get("a"), "a?0");
+  now = 50 * 60 * 1000;
+  assert.equal((await getSignedPropertyPhotoUrls(["a"])).get("a"), "a?3000000");
+  assert.deepEqual(requests, [{ paths: ["a", "b"], lifetime: 3600 }, { paths: ["a"], lifetime: 3600 }]);
 });

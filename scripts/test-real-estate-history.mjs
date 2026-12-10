@@ -1,69 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
-async function loadHistoryHelpers() {
-  const monthlyReviewSource = await readFile(
-    new URL("../lib/real-estate-monthly-review.ts", import.meta.url),
-    "utf8"
-  );
-  const { outputText: monthlyReviewOutput } = ts.transpileModule(monthlyReviewSource, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const monthlyReviewModule = { exports: {} };
-
-  vm.runInNewContext(
-    monthlyReviewOutput,
-    {
-      exports: monthlyReviewModule.exports,
-      module: monthlyReviewModule
-    },
-    {
-      filename: "real-estate-monthly-review.ts"
-    }
-  );
-
-  const source = await readFile(
-    new URL("../lib/real-estate-history.ts", import.meta.url),
-    "utf8"
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module,
-      require: (specifier) => {
-        if (specifier === "@/lib/real-estate-monthly-review") {
-          return monthlyReviewModule.exports;
-        }
-
-        throw new Error(`Unexpected require: ${specifier}`);
-      }
-    },
-    {
-      filename: "real-estate-history.ts"
-    }
-  );
-
-  return module.exports;
-}
-
-const helpers = await loadHistoryHelpers();
+const helpers = loadTs("lib/real-estate-history.ts");
 
 function toPlain(value) {
   return JSON.parse(JSON.stringify(value));

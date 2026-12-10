@@ -4,7 +4,6 @@ import { createClient } from "@supabase/supabase-js";
 
 const args = new Set(process.argv.slice(2));
 const shouldApply = args.has("--apply");
-const shouldReplaceValuations = args.has("--replace-valuation-with-rentcast");
 const shouldOutputJson = args.has("--json");
 const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
 
@@ -134,108 +133,6 @@ async function updateAssetValue(supabase, assetId, value) {
   if (error) {
     throw new Error(`Could not update asset ${assetId}: ${error.message}`);
   }
-}
-
-async function updatePropertyValuation(supabase, property, valuation) {
-  const { error: propertyError } = await supabase
-    .from("real_estate_properties")
-    .update({
-      current_market_value: valuation.value,
-      current_market_value_source: "provider",
-      current_market_value_synced_at: valuation.syncedAt,
-      updated_at: valuation.syncedAt
-    })
-    .eq("asset_id", property.asset_id);
-
-  if (propertyError) {
-    throw new Error(
-      `Could not update property valuation for ${property.asset_id}: ${propertyError.message}`
-    );
-  }
-
-  await updateAssetValue(supabase, property.asset_id, valuation.value);
-
-  const { error: snapshotError } = await supabase
-    .from("real_estate_metric_snapshots")
-    .upsert(
-      {
-        asset_id: property.asset_id,
-        metric_type: "current_market_value",
-        value: valuation.value,
-        recorded_at: valuation.syncedAt.slice(0, 10),
-        source: "provider",
-        note: valuation.note
-      },
-      {
-        onConflict: "asset_id,metric_type,recorded_at"
-      }
-    );
-
-  if (snapshotError) {
-    throw new Error(
-      `Could not save provider snapshot for ${property.asset_id}: ${snapshotError.message}`
-    );
-  }
-
-  const { error: deleteSnapshotError } = await supabase
-    .from("real_estate_metric_snapshots")
-    .delete()
-    .eq("asset_id", property.asset_id)
-    .eq("metric_type", "current_market_value")
-    .eq("source", "mock");
-
-  if (deleteSnapshotError) {
-    throw new Error(
-      `Could not delete mock valuation snapshots for ${property.asset_id}: ${deleteSnapshotError.message}`
-    );
-  }
-}
-
-function getRentCastRequestUrl(address) {
-  const url = new URL("https://api.rentcast.io/v1/avm/value");
-
-  url.searchParams.set("address", address);
-  url.searchParams.set("compCount", "5");
-  url.searchParams.set("lookupSubjectAttributes", "true");
-  url.searchParams.set("suppressLogging", "true");
-
-  return url;
-}
-
-function toPositiveInteger(value) {
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-    ? Math.round(value)
-    : null;
-}
-
-async function fetchRentCastValuation(property) {
-  const apiKey = requireEnv("RENTCAST_API_KEY");
-  const response = await fetch(getRentCastRequestUrl(property.address), {
-    cache: "no-store",
-    headers: {
-      Accept: "application/json",
-      "X-Api-Key": apiKey
-    },
-    signal: AbortSignal.timeout(15000)
-  });
-  const bodyText = await response.text();
-
-  if (!response.ok) {
-    throw new Error(`RentCast HTTP ${response.status}: ${bodyText.slice(0, 240)}`);
-  }
-
-  const body = JSON.parse(bodyText);
-  const value = toPositiveInteger(body.price);
-
-  if (!value) {
-    throw new Error("RentCast response did not include a valid price.");
-  }
-
-  return {
-    note: "Automated property valuation sync.",
-    syncedAt: new Date().toISOString(),
-    value
-  };
 }
 
 function buildMockTextScan(rowsByTable) {
@@ -464,9 +361,7 @@ async function applyCleanup(supabase, collected) {
     backupPath: await writeBackup(collected),
     deletedMockTransactions: 0,
     deletedMockValuationSnapshots: 0,
-    reopenedMonthlyReviews: 0,
-    skippedValuations: [],
-    updatedValuations: []
+    reopenedMonthlyReviews: 0
   };
 
   if (collected.mockPropertyTransactions.length > 0) {
@@ -499,28 +394,6 @@ async function applyCleanup(supabase, collected) {
     result.deletedMockValuationSnapshots += standaloneMockValuationSnapshots.length;
   }
 
-  if (shouldReplaceValuations) {
-    for (const property of collected.mockValuationProperties) {
-      try {
-        const valuation = await fetchRentCastValuation(property);
-
-        await updatePropertyValuation(supabase, property, valuation);
-        result.deletedMockValuationSnapshots += collected.mockValuationSnapshots.filter(
-          (snapshot) => snapshot.asset_id === property.asset_id
-        ).length;
-        result.updatedValuations.push({
-          assetId: property.asset_id,
-          value: valuation.value
-        });
-      } catch (error) {
-        result.skippedValuations.push({
-          assetId: property.asset_id,
-          error: error instanceof Error ? error.message : "Unknown error"
-        });
-      }
-    }
-  }
-
   return result;
 }
 
@@ -537,12 +410,6 @@ function printReport(report) {
       ? "Apply completed. Review the JSON output for details."
       : "Dry run only. Re-run with --apply to delete mock transaction rows and standalone mock valuation snapshots."
   );
-
-  if (!shouldApply && report.summary.mockValuationProperties > 0) {
-    console.log(
-      "Valuation replacement requires --apply --replace-valuation-with-rentcast and will call RentCast."
-    );
-  }
 }
 
 await loadEnvFile(".env.local");
@@ -560,7 +427,6 @@ const supabase = createClient(
 const collected = await collectMockData(supabase);
 const report = {
   mode: shouldApply ? "apply" : "dry-run",
-  replaceValuationsWithRentCast: shouldReplaceValuations,
   summary: summarize(collected),
   candidates: {
     affectedClosedReviews: collected.affectedClosedReviews.map((row) =>

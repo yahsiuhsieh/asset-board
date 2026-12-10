@@ -2,7 +2,6 @@
 
 import { useActionState, useEffect, useId } from "react";
 import { useFormStatus } from "react-dom";
-import { useRouter } from "next/navigation";
 import { Save, Trash2 } from "lucide-react";
 
 import {
@@ -120,7 +119,6 @@ function EditFields({ property }: { property: RealEstateAsset }) {
 }
 
 export function RealEstatePropertyForm({ mode, property, onSuccess }: RealEstatePropertyFormProps) {
-  const router = useRouter();
   const formId = useId();
   const action =
     mode === "create"
@@ -132,10 +130,9 @@ export function RealEstatePropertyForm({ mode, property, onSuccess }: RealEstate
 
   useEffect(() => {
     if (state.status === "success") {
-      router.refresh();
       onSuccess?.(state.message);
     }
-  }, [router, state, onSuccess]);
+  }, [state, onSuccess]);
 
   return (
     <div className="grid gap-4">

@@ -1,209 +1,49 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
 const requireModule = createRequire(import.meta.url);
 const react = requireModule("react");
 const jsxRuntime = requireModule("react/jsx-runtime");
 const reactDomServer = requireModule("react-dom/server");
 
-async function loadDataCoverageHelpers() {
-  const monthlyReviewSource = await readFile(
-    new URL("../lib/real-estate-monthly-review.ts", import.meta.url),
-    "utf8"
-  );
-  const { outputText: monthlyReviewOutput } = ts.transpileModule(
-    monthlyReviewSource,
-    {
-      compilerOptions: {
-        esModuleInterop: true,
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2020
-      }
-    }
-  );
-  const monthlyReviewModule = { exports: {} };
-
-  vm.runInNewContext(
-    monthlyReviewOutput,
-    {
-      exports: monthlyReviewModule.exports,
-      module: monthlyReviewModule
-    },
-    {
-      filename: "real-estate-monthly-review.ts"
-    }
-  );
-
-  const source = await readFile(
-    new URL("../lib/real-estate-data-coverage.ts", import.meta.url),
-    "utf8"
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module,
-      require: (specifier) => {
-        if (specifier === "@/lib/real-estate-monthly-review") {
-          return monthlyReviewModule.exports;
-        }
-
-        throw new Error(`Unexpected require: ${specifier}`);
-      }
-    },
-    {
-      filename: "real-estate-data-coverage.ts"
-    }
-  );
-
-  return module.exports;
-}
-
-async function loadReviewComponent(name, dataCoverageHelpers) {
-  const source = await readFile(
-    new URL(`../components/real-estate/${name}.tsx`, import.meta.url),
-    "utf8"
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      jsx: ts.JsxEmit.ReactJSX,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
+function loadReviewComponent(name, dataCoverageHelpers) {
   const Icon = () => jsxRuntime.jsx("svg", {});
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module,
-      require: (specifier) => {
-        if (specifier === "react") {
-          return react;
-        }
-
-        if (specifier === "react/jsx-runtime") {
-          return jsxRuntime;
-        }
-
-        if (specifier === "react-dom") {
-          return {
-            useFormStatus: () => ({ pending: false })
-          };
-        }
-
-        if (specifier === "next/navigation") {
-          return {
-            useRouter: () => ({ refresh: () => {} })
-          };
-        }
-
-        if (specifier === "lucide-react") {
-          return new Proxy({}, { get: () => Icon });
-        }
-        if (specifier === "./MonthlyReviewSidebar") {
-          return { MonthlyReviewSidebar: ({ children }) => jsxRuntime.jsx("aside", { children }) };
-        }
-        if (specifier === "./ReviewTaskDialog") {
-          return { ReviewTaskDialog: ({ children }) => jsxRuntime.jsx("dialog", { children }) };
-        }
-        if (specifier === "./MonthlyBankCoverage" || specifier === "./BankSyncForm") return {};
-
-        if (specifier === "@/app/actions/real-estate") {
-          return {
-            closeMonthlyReview: () => {},
-            reopenMonthlyReview: () => {}
-          };
-        }
-
-        if (specifier === "@/components/ui/button") {
-          return {
-            Button: ({ children, disabled, type }) =>
-              jsxRuntime.jsx("button", {
-                disabled,
-                type,
-                children
-              })
-          };
-        }
-
-        if (specifier === "./detail.module.css" || specifier === "./ClosedMonthLedger" || specifier === "./ReviewMonthSelector") return {};
-
-        if (specifier === "@/components/ui/card") {
-          const Passthrough = ({ children }) => jsxRuntime.jsx("div", { children });
-
-          return {
-            Card: Passthrough,
-            CardContent: Passthrough,
-            CardHeader: Passthrough,
-            CardTitle: Passthrough
-          };
-        }
-
-        if (specifier === "@/lib/real-estate-data-coverage") {
-          return dataCoverageHelpers;
-        }
-
-        if (specifier === "@/lib/real-estate-expenses") {
-          return {
-            getCurrentMonth: () => "2026-01"
-          };
-        }
-
-        if (specifier === "@/lib/real-estate-monthly-review") {
-          return {
-            getMonthlyReviewAssessment: () => {
-              throw new Error("MonthlyReviewWorkspace should not render in this test");
-            }
-          };
-        }
-
-        if (specifier === "@/lib/utils") {
-          return {
-            cn: (...values) => values.flat().filter(Boolean).join(" ")
-          };
-        }
-
-        if (
-          specifier === "./ExpenseTransactionManager" ||
-          specifier === "./RentCollectionManager" ||
-          specifier === "./RentTransactionMatchPreview"
-        ) {
-          return {
-            ExpenseTransactionManager: () => null,
-            RentCollectionManager: () => null,
-            RentTransactionMatchPreview: () => null
-          };
-        }
-
-        throw new Error(`Unexpected require: ${specifier}`);
-      }
-    },
-    {
-      filename: name + ".tsx"
+  return loadTs(`components/real-estate/${name}.tsx`, {
+    mocks: {
+      react,
+      "react/jsx-runtime": jsxRuntime,
+      "react-dom": { useFormStatus: () => ({ pending: false }) },
+      "next/navigation": {},
+      "lucide-react": new Proxy({}, { get: () => Icon }),
+      "./detail.module.css": {},
+      "./MonthlyReviewSidebar": {
+        MonthlyReviewSidebar: ({ children }) => jsxRuntime.jsx("aside", { children })
+      },
+      "./ReviewTaskDialog": {
+        ReviewTaskDialog: ({ children }) => jsxRuntime.jsx("dialog", { children })
+      },
+      "./MonthlyBankCoverage": {},
+      "./BankSyncForm": {},
+      "./ClosedMonthLedger": {},
+      "./ReviewMonthSelector": {},
+      "./ExpenseTransactionManager": {},
+      "./RentCollectionManager": {},
+      "@/app/actions/real-estate": {
+        closeMonthlyReview: () => {},
+        reopenMonthlyReview: () => {}
+      },
+      "@/components/ui/button": {
+        Button: ({ children, disabled, type }) => jsxRuntime.jsx("button", { disabled, type, children })
+      },
+      "@/lib/real-estate-data-coverage": dataCoverageHelpers,
+      "@/lib/utils": { cn: (...values) => values.flat().filter(Boolean).join(" ") }
     }
-  );
-
-  return module.exports;
+  });
 }
 
-const helpers = await loadDataCoverageHelpers();
+const helpers = loadTs("lib/real-estate-data-coverage.ts");
 const monthlyReviewWorkspace = await loadReviewComponent("MonthlyReviewWorkspace", helpers);
 
 const { MonthlyBankCoverage } = await loadReviewComponent("MonthlyBankCoverage", helpers);

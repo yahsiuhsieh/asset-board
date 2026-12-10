@@ -1,47 +1,16 @@
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ChartNoAxesCombined,
-  Home,
-  ArrowRight,
-  MapPin,
-  TrendingUp,
-  Wallet
-} from "lucide-react";
-
-import { FinancialDetails } from "./FinancialDetails";
-import {
-  calculateMonthlyNetCashFlow,
-  calculatePropertyEquity
-} from "@/lib/calculations";
-import { getMonthlyDataCoverageAssessment } from "@/lib/real-estate-data-coverage";
-import { getExternalMapUrl } from "@/lib/maps";
+import { ArrowRight, ChartNoAxesCombined, Home, TrendingUp, Wallet } from "lucide-react";
+import { calculateMonthlyNetCashFlow, calculatePropertyEquity } from "@/lib/calculations";
 import { getPropertyAnnualQualityResult } from "@/lib/real-estate-annual-quality";
+import { getMonthlyCashFlowBreakdown, getPropertyValueEquitySeries } from "@/lib/real-estate-history";
+import { getMonthlyReviewAssessment } from "@/lib/real-estate-monthly-review";
 import type { RealEstateAssetDetail } from "@/types/wealth";
-import { PropertyPageNav, type PropertySection } from "./PropertyPageNav";
-import { MonthlyReviewWorkspace } from "./MonthlyReviewWorkspace";
 import { MonthlyReviewSidebar } from "./MonthlyReviewSidebar";
 import { PropertyAnnualReportIssues } from "./PropertyAnnualReportIssues";
 import { PropertyValueEquityChart } from "./PropertyHistoryCharts";
 import { PortfolioYearSelect } from "./PortfolioYearSelect";
 import { MonthlyCashFlowChart } from "./MonthlyCashFlowChart";
-import { getMonthlyCashFlowBreakdown, getPropertyValueEquitySeries } from "@/lib/real-estate-history";
-import type { PortfolioScene } from "@/lib/portfolio-scenes";
-import { getMonthlyReviewAssessment } from "@/lib/real-estate-monthly-review";
 import s from "./detail.module.css";
-import { PropertySettingsLink } from "./PropertySettingsLink";
-import { PropertyImage } from "./PropertyImage";
-
-interface PropertyDetailPageProps {
-  section: PropertySection;
-  scene: PortfolioScene | null;
-  annualReportYear: string;
-  annualReportYears: string[];
-  reviewMonth: string;
-  requestedPerformanceYear?: string;
-  property: RealEstateAssetDetail;
-  propertyOptions: Array<Pick<RealEstateAssetDetail, "address" | "id" | "name">>;
-}
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -51,10 +20,6 @@ const currencyFormatter = new Intl.NumberFormat("en-US", {
 
 function formatCurrency(value: number): string {
   return currencyFormatter.format(value);
-}
-
-function getRentalStatusLabel(status: RealEstateAssetDetail["rentalStatus"]): string {
-  return status === "vacant" ? "Vacant" : "Rented";
 }
 
 function MetricTile({
@@ -75,60 +40,13 @@ function MetricTile({
   </div>;
 }
 
-export function PropertyDetailPage({
-  section,
-  scene,
-  annualReportYear,
-  annualReportYears,
-  reviewMonth,
-  requestedPerformanceYear,
-  property,
-  propertyOptions,
-}: PropertyDetailPageProps) {
-  const coverPhoto = property.coverPhoto;
-  const externalMapUrl = getExternalMapUrl(property.address);
-
-  return (
-    <div className={s.page} data-testid="property-detail-page">
-      <div className={s.crumb}>
-        <Link href={{ pathname: "/real-estate", query: { annualReportYear } }}><ArrowLeft size={15}/> Property portfolio</Link>
-        <span aria-hidden="true">/</span><h1>Property overview</h1>
-      </div>
-      <section className={s.hero}>
-        {scene ? <svg className={s.sceneImage} role="img" aria-label={`Aerial view of ${property.name}`}
-          viewBox={`0 0 ${1000 * scene.aspect} 1000`} preserveAspectRatio="xMidYMid slice">
-          <image href={scene.src} width={1000 * scene.aspect} height={1000}/>
-          <circle cx={1000 * scene.aspect * scene.x} cy={1000 * scene.y} r={12} stroke="white" strokeWidth={4} fill="#487aae"/>
-        </svg> : <PropertyImage alt={property.name} className={s.heroImage} priority src={coverPhoto?.signedUrl}/>}
-        <div className={s.scrim}/>
-        <div className={s.identity}><span className={s.badge}>{getRentalStatusLabel(property.rentalStatus)}</span>
-          <h2>{property.name}</h2>
-          <a href={externalMapUrl} rel="noreferrer" target="_blank"><MapPin size={16}/>{property.address} ↗</a>
-        </div>
-        {scene && <small className={s.credit}>{scene.credit}</small>}
-        <PropertySettingsLink assetId={property.id} section={section}/>
-      </section>
-      <PropertyPageNav assetId={property.id} section={section}/>
-      {section === "performance" && <PerformanceSection property={property} annualReportYear={annualReportYear}
-        annualReportYears={annualReportYears} reviewMonth={reviewMonth} requestedPerformanceYear={requestedPerformanceYear}/>}
-      {section === "monthly-review" && <section key={section} className={s.pageBody} id="monthly-review">
-        <MonthlyReviewWorkspace
-          assessment={getMonthlyReviewAssessment(property, reviewMonth)}
-          coverage={getMonthlyDataCoverageAssessment(property, reviewMonth)}
-          property={property}
-          propertyOptions={propertyOptions}
-        />
-      </section>}
-
-      {section === "financial-details" && <div key={section} className={s.pageBody}>
-        <FinancialDetails property={property} equity={calculatePropertyEquity(property)} netCashFlow={calculateMonthlyNetCashFlow(property)}/>
-      </div>}
-    </div>
-  );
-}
-
-function PerformanceSection({ property, annualReportYear, annualReportYears, reviewMonth: month, requestedPerformanceYear }:
-  Pick<PropertyDetailPageProps, "property" | "annualReportYear" | "annualReportYears" | "reviewMonth" | "requestedPerformanceYear">) {
+export function PropertyPerformance({ property, annualReportYear, annualReportYears, reviewMonth: month, requestedPerformanceYear }: {
+  property: RealEstateAssetDetail;
+  annualReportYear: string;
+  annualReportYears: string[];
+  reviewMonth: string;
+  requestedPerformanceYear?: string;
+}) {
   const netCashFlow = calculateMonthlyNetCashFlow(property);
   const equity = calculatePropertyEquity(property);
   const cashFlow = getMonthlyCashFlowBreakdown(property.snapshots, property.propertyTransactions, property);

@@ -1,96 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
-async function loadMonthlyReviewHelpers() {
-  const source = await readFile(
-    new URL("../lib/real-estate-monthly-review.ts", import.meta.url),
-    "utf8"
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module
-    },
-    {
-      filename: "real-estate-monthly-review.ts"
-    }
-  );
-
-  return module.exports;
-}
-
-async function loadMonthlyTransactionSyncHelpers() {
-  const source = await readFile(
-    new URL("../lib/real-estate-monthly-transaction-sync.ts", import.meta.url),
-    "utf8"
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module
-    },
-    {
-      filename: "real-estate-monthly-transaction-sync.ts"
-    }
-  );
-
-  return module.exports;
-}
-
-async function loadTransactionOwnershipHelpers() {
-  const source = await readFile(
-    new URL("../lib/real-estate-transaction-ownership.ts", import.meta.url),
-    "utf8"
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module
-    },
-    {
-      filename: "real-estate-transaction-ownership.ts"
-    }
-  );
-
-  return module.exports;
-}
-
-const helpers = await loadMonthlyReviewHelpers();
-const syncHelpers = await loadMonthlyTransactionSyncHelpers();
-const ownershipHelpers = await loadTransactionOwnershipHelpers();
+const helpers = loadTs("lib/real-estate-monthly-review.ts");
+const syncHelpers = loadTs("lib/real-estate-monthly-transaction-sync.ts");
+const ownershipHelpers = loadTs("lib/real-estate-transaction-ownership.ts");
 const afterFebruary = new Date("2026-03-01T12:00:00.000Z");
 
 function transaction(overrides) {

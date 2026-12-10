@@ -1,10 +1,7 @@
-import { getCurrentMonth } from "@/lib/real-estate-expenses";
+import { firstParam } from "@/lib/query-params";
+import { getCurrentMonth } from "@/lib/months";
 import { AnnualReportPreviewPage } from "@/components/real-estate/AnnualReportPreviewPage";
-import {
-  getDefaultPortfolioAnnualReportYear,
-  getPortfolioAnnualQualityResults,
-  getPortfolioAnnualReportYears
-} from "@/lib/real-estate-annual-quality";
+import { getPortfolioAnnualQualityResults } from "@/lib/real-estate-annual-quality";
 import { normalizeAnnualReportThroughMonth } from "@/lib/real-estate-annual-period";
 import { getPortfolioAnnualReportModel } from "@/lib/real-estate-annual-report";
 import { getPortfolioProperties } from "@/lib/real-estate";
@@ -16,14 +13,6 @@ interface PageProps {
     throughMonth?: string | string[];
     year?: string | string[];
   }>;
-}
-
-function getRequestedYear(
-  searchParams?: { year?: string | string[] }
-): string | undefined {
-  const value = searchParams?.year;
-
-  return Array.isArray(value) ? value[0] : value;
 }
 
 function getRequestedThroughMonth(
@@ -45,12 +34,10 @@ function getRequestedThroughMonth(
 }
 
 export default async function AnnualReportPage({ searchParams }: PageProps) {
-  const properties = await getPortfolioProperties("report");
   const resolvedSearchParams = await searchParams;
-  const annualReportYears = getPortfolioAnnualReportYears(properties);
-  const selectedAnnualReportYear = getDefaultPortfolioAnnualReportYear(
-    annualReportYears,
-    getRequestedYear(resolvedSearchParams)
+  const { properties, annualReportYears, annualReportYear: selectedAnnualReportYear } = await getPortfolioProperties(
+    "report",
+    firstParam(resolvedSearchParams?.year)
   );
   const selectedThroughMonth = getRequestedThroughMonth(
     resolvedSearchParams,

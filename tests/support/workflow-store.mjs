@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
 const assetId = "fixture-workflow";
+const closedAssetId = "fixture-closed-target";
 const asset = { id: assetId, name: "Workflow Duplex", type: "real-estate", value: 300000 };
 const account = {
   id: "fixture-connection", asset_id: assetId, provider: "plaid", provider_item_id: "fixture-item",
@@ -22,15 +23,32 @@ const tables = {
     purchased_at: "2025-12-01", purchase_price: 300000, current_market_value: 300000,
     cash_invested: 300000, monthly_rent: 2400, rent_match_tolerance: 0, monthly_mortgage: 0,
     remaining_mortgage_balance: 0, building_cost: 240000, land_cost: 60000, total_depreciation: 0
+  }, {
+    asset_id: closedAssetId,
+    asset: { id: closedAssetId, name: "Z Fixture Garage", type: "real-estate", value: 50000 },
+    address: "20 Fixture Lane", rental_status: "vacant", purchased_at: "2026-01-01",
+    purchase_price: 50000, current_market_value: 50000, cash_invested: 50000,
+    monthly_rent: 0, rent_match_tolerance: 0, monthly_mortgage: 0, remaining_mortgage_balance: 0,
+    building_cost: 40000, land_cost: 10000, total_depreciation: 0
   }],
   real_estate_bank_connections: [account],
   real_estate_raw_bank_transactions: [
     raw("fixture-rent", "2025-12-05", "credit", 2400, "December tenant rent"),
     raw("fixture-debit", "2025-12-16", "debit", 142.18, "December utilities"),
+    raw("fixture-closed-route", "2026-01-14", "debit", 47, "Shared water bill"),
+    raw("fixture-local-rule", "2026-01-16", "debit", 53, "Local HOA payment"),
     raw("fixture-next-year", "2026-02-14", "debit", 89.37, "February utilities")
   ],
-  real_estate_transaction_rules: [], real_estate_metric_snapshots: [],
-  real_estate_monthly_reviews: [],
+  real_estate_transaction_rules: [
+    { id: "fixture-closed-rule", asset_id: closedAssetId, name: "Route shared water bill",
+      contains_text: "Shared water", category: "utilities", is_active: true, target_amount: 47 },
+    { id: "fixture-hoa-rule", asset_id: null, name: "Classify local HOA",
+      contains_text: "Local HOA", category: "hoa", is_active: true, target_amount: 53 }
+  ],
+  real_estate_metric_snapshots: [],
+  real_estate_monthly_reviews: [
+    { id: "fixture-closed-review", asset_id: closedAssetId, review_month: "2026-01-01", closed_at: "2026-02-02T00:00:00Z", note: null }
+  ],
   // A recorded transaction outside the report year must stay out of both totals and appendix.
   real_estate_property_transactions: [{
     id: "fixture-other-year", asset_id: assetId, bank_connection_id: account.id, raw_bank_transaction_id: "fixture-next-year",
@@ -83,9 +101,20 @@ createServer(async (req, res) => {
   const params = url.searchParams;
   try {
     if (req.method === "GET" && url.pathname === "/health") return res.end("AssetBoard workflow fixture");
-    if (req.headers.apikey !== "fixture-only" || !Object.hasOwn(tables, name)) {
+    if (req.headers.apikey !== "fixture-only") {
       res.writeHead(403); return res.end();
     }
+    if (req.method === "POST" && name === "rpc/assign_property_expense") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks));
+      if (body.p_source !== assetId || body.p_target !== closedAssetId || body.p_month !== "2026-01-01") {
+        throw new Error("Unexpected fixture assignment.");
+      }
+      res.writeHead(400, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ code: "P0001", message: "Reopen this monthly review before changing transactions." }));
+    }
+    if (!Object.hasOwn(tables, name)) throw new Error("Unknown fixture table " + name);
     let rows = filtered(tables[name], params);
     if (req.method !== "GET") {
       if (!writable.has(name)) throw new Error("Read-only fixture table " + name);

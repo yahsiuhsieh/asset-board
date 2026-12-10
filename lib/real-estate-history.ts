@@ -1,25 +1,9 @@
 import type {
-  RealEstateExpenseCategory,
   RealEstateMetricSnapshot,
   RealEstateMetricType,
   RealEstatePropertyTransaction
 } from "@/types/wealth";
 import { getTransactionReviewMonth } from "@/lib/real-estate-monthly-review";
-
-export const snapshotMetricLabels: Record<RealEstateMetricType, string> = {
-  current_market_value: "Current Value",
-  monthly_rent: "Monthly Rent",
-  remaining_mortgage_balance: "Mortgage Balance",
-  monthly_mortgage: "Monthly Mortgage"
-};
-
-export const snapshotMetricOptions: Array<{
-  value: RealEstateMetricType;
-  label: string;
-}> = Object.entries(snapshotMetricLabels).map(([value, label]) => ({
-  value: value as RealEstateMetricType,
-  label
-}));
 
 export interface ChartPoint {
   date: string;
@@ -42,28 +26,6 @@ export interface PropertyValueEquityPoint {
   currentMarketValue: number;
   remainingMortgageBalance: number;
   equity: number;
-}
-
-export const monthlyExpenseCategoryKeys: RealEstateExpenseCategory[] = [
-  "taxes",
-  "insurance",
-  "maintenance",
-  "hoa",
-  "utilities",
-  "other"
-];
-
-export function getMetricSeries(
-  snapshots: RealEstateMetricSnapshot[],
-  metricType: RealEstateMetricType
-): ChartPoint[] {
-  return snapshots
-    .filter((snapshot) => snapshot.metricType === metricType)
-    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
-    .map((snapshot) => ({
-      date: snapshot.recordedAt,
-      value: snapshot.value
-    }));
 }
 
 export function getMonthlyRentSeries(
@@ -121,47 +83,6 @@ export function getMonthlyRentSeries(
   return points;
 }
 
-function getSnapshotValue(
-  snapshotsByDate: Map<string, Map<RealEstateMetricType, number>>,
-  date: string,
-  metricType: RealEstateMetricType
-): number | null {
-  return snapshotsByDate.get(date)?.get(metricType) ?? null;
-}
-
-function groupSnapshotsByDate(snapshots: RealEstateMetricSnapshot[]) {
-  const snapshotsByDate = new Map<string, Map<RealEstateMetricType, number>>();
-
-  for (const snapshot of snapshots) {
-    const values = snapshotsByDate.get(snapshot.recordedAt) ?? new Map();
-    values.set(snapshot.metricType, snapshot.value);
-    snapshotsByDate.set(snapshot.recordedAt, values);
-  }
-
-  return snapshotsByDate;
-}
-
-export function getEquitySeries(snapshots: RealEstateMetricSnapshot[]): ChartPoint[] {
-  const snapshotsByDate = groupSnapshotsByDate(snapshots);
-
-  return Array.from(snapshotsByDate.keys())
-    .sort()
-    .flatMap((date) => {
-      const value = getSnapshotValue(snapshotsByDate, date, "current_market_value");
-      const mortgage = getSnapshotValue(
-        snapshotsByDate,
-        date,
-        "remaining_mortgage_balance"
-      );
-
-      if (value == null || mortgage == null) {
-        return [];
-      }
-
-      return [{ date, value: value - mortgage }];
-    });
-}
-
 function getTodayDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -178,48 +99,6 @@ function getLatestMetricValueByDate(
     .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
 
   return matchingSnapshots.at(-1)?.value ?? null;
-}
-
-export function getEquitySeriesWithFallback({
-  currentMarketValue,
-  currentDate = getTodayDate(),
-  remainingMortgageBalance,
-  snapshots
-}: {
-  currentDate?: string;
-  currentMarketValue: number;
-  remainingMortgageBalance: number;
-  snapshots: RealEstateMetricSnapshot[];
-}): ChartPoint[] {
-  const dates = Array.from(
-    new Set(
-      snapshots
-        .filter((snapshot) =>
-          ["current_market_value", "remaining_mortgage_balance"].includes(
-            snapshot.metricType
-          )
-        )
-        .map((snapshot) => snapshot.recordedAt)
-    )
-  ).sort();
-  const chartDates = Array.from(new Set([...dates, currentDate])).sort();
-
-  return chartDates.map((date) => {
-    const isCurrentDate = date === currentDate;
-    const value = isCurrentDate
-      ? currentMarketValue
-      : getLatestMetricValueByDate(snapshots, "current_market_value", date) ??
-        currentMarketValue;
-    const mortgage = isCurrentDate
-      ? remainingMortgageBalance
-      : getLatestMetricValueByDate(snapshots, "remaining_mortgage_balance", date) ??
-        remainingMortgageBalance;
-
-    return {
-      date,
-      value: value - mortgage
-    };
-  });
 }
 
 export function getPropertyValueEquitySeries({
@@ -264,28 +143,6 @@ export function getPropertyValueEquitySeries({
       equity: value - mortgage
     };
   });
-}
-
-export function getMonthlyExpenseSeries(
-  transactions: RealEstatePropertyTransaction[]
-): ChartPoint[] {
-  const expensesByMonth = new Map<string, number>();
-
-  for (const transaction of transactions) {
-    if (transaction.classification !== "expense" || transaction.direction !== "debit") {
-      continue;
-    }
-
-    const month = transaction.postedAt.slice(0, 7);
-    expensesByMonth.set(month, (expensesByMonth.get(month) ?? 0) + transaction.amount);
-  }
-
-  return Array.from(expensesByMonth.entries())
-    .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-    .map(([date, value]) => ({
-      date,
-      value
-    }));
 }
 
 function createEmptyMonthlyExpensePoint(month: string): MonthlyExpenseCategoryPoint {
@@ -393,16 +250,4 @@ export function getMonthlyCashFlowBreakdown(
       }
     ];
   });
-}
-
-export function getMonthlyNetCashFlowSeries(
-  snapshots: RealEstateMetricSnapshot[],
-  transactions: RealEstatePropertyTransaction[],
-  fallbackValues?: {
-    monthlyRent: number;
-    monthlyMortgage: number;
-  }
-): ChartPoint[] {
-  return getMonthlyCashFlowBreakdown(snapshots, transactions, fallbackValues)
-    .map(({ date, value }) => ({ date, value }));
 }

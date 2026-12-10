@@ -63,7 +63,6 @@
 .readout dl div{justify-content:space-between;font-size:13px}
 .readout dd{margin:0;text-align:right;font-weight:620;white-space:nowrap}
 .readout i{height:8px;width:8px;flex:none;border-radius:50%}
-@container (max-width:580px){.chartDock>div:has(>.recharts-responsive-container){margin-top:144px}}
 @container (max-width:559px){
   .chartSurface .readout{width:100%;padding:7px 10px}
   .chartSurface .readout>strong{font-size:12px;padding-bottom:4px}
@@ -100,9 +99,9 @@
 .monthTitle,.ledgerHeading,.ledgerTotal,.closeLine,.closedBadge{display:flex;align-items:center;gap:8px}
 .monthTitle{justify-content:space-between;flex-wrap:wrap;margin:22px 0 15px}.monthTitle h2{font-size:clamp(24px,3vw,36px);letter-spacing:-.045em;font-weight:620}
 .monthLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,30%);gap:16px;align-items:start}
-.monthStack,.openLedger{display:grid;gap:16px;min-width:0}
-.openLedger,.ledgerPanel{min-width:0;border-radius:17px;border:1px solid var(--edge);background:var(--surface);padding:20px clamp(16px,2vw,24px)}
-.ledgerHeading h3,.openLedger>h3{font-size:19px;letter-spacing:-.035em;font-weight:620}
+.monthStack{display:grid;gap:16px;min-width:0}
+.ledgerPanel{min-width:0;border-radius:17px;border:1px solid var(--edge);background:var(--surface);padding:20px clamp(16px,2vw,24px)}
+.ledgerHeading h3{font-size:19px;letter-spacing:-.035em;font-weight:620}
 .ledgerHeading svg,.ledgerTotal span,.ledgerHeading small,.closeDate,.ledgerRow p,.ledgerRow time{color:var(--quiet)}
 .ledgerHeading small,.closedBadge{margin-left:auto}.ledgerTotal{align-items:baseline;flex-wrap:wrap;margin:10px 0}.ledgerTotal b{font-size:30px;letter-spacing:-.04em}
 .ledgerRow,.ignoredRows,.closeLine{border-top:1px solid var(--edge)}.ledgerRow summary,.ignoredRows>summary{cursor:pointer;min-height:44px;padding-block:10px}
@@ -236,3 +235,9 @@
     .ledgerRow[open]::details-content { block-size: auto; }
   }
 }
+
+.sectionLoading{min-height:225px;padding:24px 0;color:var(--quiet);font-size:14px}
+.valuePlot{position:relative}
+.valuePlot text{fill:hsl(var(--muted-foreground));font-size:12px;font-variant-numeric:tabular-nums}
+.valuePoint{position:absolute;inset-block:18px 28px;background:transparent}
+.valuePoint:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:6px}

@@ -1,71 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
-async function loadTsModule(path, requireMap = {}) {
-  const source = await readFile(new URL(path, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module,
-      require: (id) => {
-        if (id in requireMap) {
-          return requireMap[id];
-        }
-
-        throw new Error(`Unexpected import in test module: ${id}`);
-      }
-    },
-    {
-      filename: path
-    }
-  );
-
-  return module.exports;
-}
-
-const transactionNoteHelpers = await loadTsModule(
-  "../lib/real-estate-transaction-notes.ts"
-);
-const annualPeriodHelpers = await loadTsModule(
-  "../lib/real-estate-annual-period.ts"
-);
-const annualStatementHelpers = await loadTsModule(
-  "../lib/real-estate-annual-statement.ts",
-  {
-    "@/lib/real-estate-annual-period": annualPeriodHelpers,
-    "@/lib/real-estate-transaction-notes": transactionNoteHelpers
-  }
-);
-const transactionExportHelpers = await loadTsModule(
-  "../lib/real-estate-transaction-export.ts",
-  {
-    "@/lib/real-estate-annual-period": annualPeriodHelpers,
-    "@/lib/real-estate-transaction-notes": transactionNoteHelpers
-  }
-);
-const helpers = await loadTsModule("../lib/real-estate-annual-report.ts", {
-  "@/lib/real-estate-annual-period": annualPeriodHelpers,
-  "@/lib/real-estate-annual-quality": {
-    isHardBlockingAnnualQualityIssue: (issue) =>
-      issue.code === "mock_ledger_transactions" ||
-      issue.code === "incomplete_bank_coverage"
-  },
-  "@/lib/real-estate-annual-statement": annualStatementHelpers,
-  "@/lib/real-estate-transaction-export": transactionExportHelpers
-});
+const helpers = loadTs("lib/real-estate-annual-report.ts");
 
 const generatedAt = new Date("2026-04-30T12:00:00.000Z");
 

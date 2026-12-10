@@ -1,38 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
-async function loadTransactionRuleHelpers() {
-  const source = await readFile(
-    new URL("../lib/real-estate-transaction-rules.ts", import.meta.url),
-    "utf8"
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module
-    },
-    {
-      filename: "real-estate-transaction-rules.ts"
-    }
-  );
-
-  return module.exports;
-}
-
-const helpers = await loadTransactionRuleHelpers();
+const helpers = loadTs("lib/real-estate-transaction-rules.ts");
 
 function rule(overrides) {
   return {
@@ -122,21 +92,5 @@ test("first matching transaction rule wins", () => {
   );
 
   assert.equal(match.id, "first-rule");
-  const classification = helpers.getTransactionRuleClassification(match);
-
-  assert.equal(classification.category, "utilities");
-  assert.equal(classification.classification, "expense");
-  assert.equal(classification.assignedAssetId, "property-1");
-  assert.equal(classification.note, null);
-  assert.equal(classification.ruleId, "first-rule");
-  assert.equal(classification.ruleName, "First rule");
-  assert.equal(classification.transactionName, null);
-});
-
-test("transaction rule classification can rename transactions", () => {
-  const classification = helpers.getTransactionRuleClassification(
-    rule({ setTransactionName: "Sunstrong Utilities" })
-  );
-
-  assert.equal(classification.transactionName, "Sunstrong Utilities");
+  assert.equal(match.category, "utilities");
 });

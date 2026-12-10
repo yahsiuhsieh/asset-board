@@ -215,7 +215,6 @@ function MonthlyReviewBody({
   property,
   propertyOptions
 }: MonthlyReviewWorkspaceProps) {
-  const router = useRouter();
   const { reviewMonth } = assessment;
   const [closeState, closeAction] = useActionState(
     closeMonthlyReview.bind(null, property.id),
@@ -227,12 +226,6 @@ function MonthlyReviewBody({
   );
   const monthName = new Date(coverage.startDate + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const isReviewClosed = assessment.status === "closed";
-
-  useEffect(() => {
-    if (closeState.status !== "idle" || reopenState.status === "success") {
-      router.refresh();
-    }
-  }, [closeState.status, reopenState.status, router]);
 
   return (
     <>

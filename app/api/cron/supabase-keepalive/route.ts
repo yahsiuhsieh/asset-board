@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -6,9 +7,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get("authorization");
-
-  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCronRequest(request)) {
     return Response.json({ ok: false }, { status: 401 });
   }
 

@@ -5,6 +5,7 @@ import type {
 } from "@/types/wealth";
 import { getPropertyAnnualDataCoverageIssues } from "@/lib/real-estate-data-coverage";
 import {
+  getPeriodTransactions,
   isMonthInAnnualReportPeriod,
   normalizeAnnualReportThroughMonth
 } from "@/lib/real-estate-annual-period";
@@ -50,30 +51,6 @@ function getCurrentYear(): string {
   return String(new Date().getFullYear());
 }
 
-function getTransactionYear(transaction: RealEstatePropertyTransaction): string {
-  return transaction.postedAt.slice(0, 4);
-}
-
-function getTransactionsForYear(
-  transactions: RealEstatePropertyTransaction[],
-  year: string,
-  throughMonth?: string | null
-): RealEstatePropertyTransaction[] {
-  return transactions.filter(
-    (transaction) =>
-      getTransactionYear(transaction) === year &&
-      isMonthInAnnualReportPeriod({
-        month: transaction.postedAt,
-        throughMonth,
-        year
-      })
-  );
-}
-
-function makeIssue(issue: AnnualQualityIssue): AnnualQualityIssue {
-  return issue;
-}
-
 function splitIssues(issues: AnnualQualityIssue[]) {
   return {
     blockingIssues: issues.filter((issue) => issue.severity === "blocking"),
@@ -95,14 +72,17 @@ function getThroughMonthReviewDate(
 }
 
 export function getPortfolioAnnualReportYears(
-  properties: Pick<RealEstateAssetDetail, "propertyTransactions" | "monthlyReviews">[],
+  properties: Array<{
+    propertyTransactions: Pick<RealEstatePropertyTransaction, "postedAt" | "rentPeriodMonth">[];
+    monthlyReviews?: Array<{ reviewMonth: string }>;
+  }>,
   currentYear = getCurrentYear()
 ): string[] {
   const years = new Set<string>([currentYear]);
 
   for (const property of properties) {
     for (const transaction of property.propertyTransactions) {
-      years.add(getTransactionYear(transaction));
+      years.add(transaction.postedAt.slice(0, 4));
 
       if (transaction.rentPeriodMonth) {
         years.add(transaction.rentPeriodMonth.slice(0, 4));
@@ -147,7 +127,7 @@ export function getPropertyAnnualQualityResult(
   );
   const reviewDate = getThroughMonthReviewDate(normalizedThroughMonth) ?? today;
   const reviewMonths = getPropertyReviewMonths(property, year, reviewDate);
-  const transactions = getTransactionsForYear(
+  const transactions = getPeriodTransactions(
     property.propertyTransactions,
     year,
     normalizedThroughMonth
@@ -205,7 +185,7 @@ export function getPropertyAnnualQualityResult(
 
   if (mockLedgerTransactions.length > 0) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:mock-ledger-transactions`,
         code: "mock_ledger_transactions",
         severity: "blocking",
@@ -213,13 +193,13 @@ export function getPropertyAnnualQualityResult(
         description:
           "Mock bank transactions are recorded in this year's ledger. Remove them before exporting the annual report.",
         count: mockLedgerTransactions.length
-      })
+      }
     );
   }
 
   if (incompleteBankCoverageMonths.length > 0) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:incomplete-bank-coverage`,
         code: "incomplete_bank_coverage",
         severity: "blocking",
@@ -228,13 +208,13 @@ export function getPropertyAnnualQualityResult(
           "Bank-linked raw transaction sync does not cover every expected month in this report year.",
         months: incompleteBankCoverageMonths,
         count: incompleteBankCoverageMonths.length
-      })
+      }
     );
   }
 
   if (openReviewMonths.length > 0) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:open-monthly-reviews`,
         code: "open_monthly_reviews",
         severity: "blocking",
@@ -242,13 +222,13 @@ export function getPropertyAnnualQualityResult(
         description: `${openReviewMonths.length} expected ${openReviewMonths.length === 1 ? "month is" : "months are"} not closed.`,
         months: openReviewMonths,
         count: openReviewMonths.length
-      })
+      }
     );
   }
 
   if (property.rentalStatus === "rented" && missingRentMonths.length > 0) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:missing-rent-months`,
         code: "missing_rent_months",
         severity: "blocking",
@@ -256,13 +236,13 @@ export function getPropertyAnnualQualityResult(
         description: `${missingRentMonths.length} expected rent ${missingRentMonths.length === 1 ? "month is" : "months are"} missing.`,
         months: missingRentMonths,
         count: missingRentMonths.length
-      })
+      }
     );
   }
 
   if (property.rentalStatus === "vacant" && missingRentMonths.length > 0) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:vacant-rent-check-skipped`,
         code: "vacant_rent_check_skipped",
         severity: "warning",
@@ -270,33 +250,33 @@ export function getPropertyAnnualQualityResult(
         description: "This property is marked vacant, so missing rent does not block export.",
         months: missingRentMonths,
         count: missingRentMonths.length
-      })
+      }
     );
   }
 
   if (unclassifiedExpenseTransactions.length > 0) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:unclassified-expense-transactions`,
         code: "unclassified_expense_transactions",
         severity: "blocking",
         title: "Unclassified expense transactions",
         description: `${unclassifiedExpenseTransactions.length} expense ${unclassifiedExpenseTransactions.length === 1 ? "transaction needs" : "transactions need"} review.`,
         count: unclassifiedExpenseTransactions.length
-      })
+      }
     );
   }
 
   if (missingCategoryExpenses.length > 0) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:missing-expense-category`,
         code: "missing_expense_category",
         severity: "blocking",
         title: "Missing expense category",
         description: `${missingCategoryExpenses.length} expense ${missingCategoryExpenses.length === 1 ? "transaction needs" : "transactions need"} a category.`,
         count: missingCategoryExpenses.length
-      })
+      }
     );
   }
 
@@ -306,25 +286,25 @@ export function getPropertyAnnualQualityResult(
     unclassifiedExpenseTransactions.length === 0
   ) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:no-expenses-recorded`,
         code: "no_expenses_recorded",
         severity: "warning",
         title: "No expenses recorded",
         description: "No expense transactions are recorded for this property in the selected year."
-      })
+      }
     );
   }
 
   if (reviewMonths.length >= 2 && transactions.length === 0) {
     issues.push(
-      makeIssue({
+      {
         id: `${property.id}:low-coverage`,
         code: "low_coverage",
         severity: "warning",
         title: "Low transaction coverage",
         description: "No reviewed ledger transactions are recorded for the selected year."
-      })
+      }
     );
   }
 

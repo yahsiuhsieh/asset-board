@@ -1,51 +1,9 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
-async function loadTsModule(path, requireMap = {}) {
-  const source = await readFile(new URL(path, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
+const helpers = loadTs("lib/real-estate-annual-statement.ts");
 
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module,
-      require: (id) => {
-        if (id in requireMap) {
-          return requireMap[id];
-        }
-
-        throw new Error(`Unexpected import in test module: ${id}`);
-      }
-    },
-    {
-      filename: path
-    }
-  );
-
-  return module.exports;
-}
-
-const transactionNoteHelpers = await loadTsModule(
-  "../lib/real-estate-transaction-notes.ts"
-);
-const annualPeriodHelpers = await loadTsModule(
-  "../lib/real-estate-annual-period.ts"
-);
-const helpers = await loadTsModule("../lib/real-estate-annual-statement.ts", {
-  "@/lib/real-estate-annual-period": annualPeriodHelpers,
-  "@/lib/real-estate-transaction-notes": transactionNoteHelpers
-});
 const today = new Date("2026-04-30T12:00:00.000Z");
 
 function transaction(overrides) {
@@ -434,39 +392,10 @@ test("zero rent expense ratio is null and serializes as blank", () => {
     [],
     today
   );
-  const csv = helpers.serializePortfolioAnnualStatementCsv(statement);
+  const csv = helpers.serializePortfolioAnnualReportCsv(statement, []);
 
   assert.equal(statement.propertyRows[0].expenseRatio, null);
-  assert.match(csv, /300\.00,-300\.00,4000\.00,-4300\.00,0\.00,,,0,0\r\n$/);
-});
-
-test("serializes annual statement CSV with escaping", () => {
-  const statement = helpers.getPortfolioAnnualStatement(
-    [
-      property({
-        name: 'Duplex "A"',
-        address: "100 Main St, Unit 2\nFloor 1",
-        propertyTransactions: [
-          transaction({
-            amount: 1000,
-            direction: "credit",
-            classification: "rental_income"
-          })
-        ]
-      })
-    ],
-    "2026",
-    [qualityResult({ warningIssues: [{ id: "warning" }] })],
-    today
-  );
-  const csv = helpers.serializePortfolioAnnualStatementCsv(statement);
-
-  assert.ok(
-    csv.includes(
-      '"Duplex ""A""","100 Main St, Unit 2\nFloor 1",rented,1000.00'
-    )
-  );
-  assert.ok(csv.startsWith("property name,property address,rental status"));
+  assert.match(csv, /300\.00,-300\.00,4000\.00,-4300\.00,0\.00,,,0,0\r\n/);
 });
 
 test("serializes annual report CSV with summary sections and transaction appendix", () => {
@@ -677,9 +606,7 @@ test("exports formula-like text safely and preserves negative numbers", () => {
     propertyAddress: "\nAddress"
   }]);
 
-  for (const exported of [helpers.serializePortfolioAnnualStatementCsv(statement), csv]) {
-    assert.ok(exported.includes("'+Duplex,'-Address,"));
-  }
+  assert.ok(csv.includes("'+Duplex,'-Address,"));
   assert.ok(csv.includes(
     `2026-03-12,expense,'\tCategory,"'=1+1, ""note""",'@note,'  =account,-250.00,"'\rName","'\nAddress"`
   ));

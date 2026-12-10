@@ -44,9 +44,10 @@ import {
   PLAID_LINK_CONNECTION_ID_STORAGE_KEY,
   PLAID_LINK_MODE_STORAGE_KEY,
   PLAID_LINK_TOKEN_STORAGE_KEY,
+  clearPlaidOAuthState,
+  getSelectedPlaidAccountIds,
   type PlaidLinkMode
-} from "./plaid-link-storage";
-import type { PlaidLinkMetadata } from "./plaid-link-types";
+} from "./plaid-link";
 
 const idleState: RealEstateActionState = {
   status: "idle",
@@ -108,19 +109,6 @@ function ConnectionStatusBadge({
       {isActive ? "Connected" : "Needs reconnect"}
     </span>
   );
-}
-
-function getSelectedPlaidAccountIds(metadata: PlaidLinkMetadata): string[] {
-  return (metadata.accounts ?? [])
-    .map((account) => account.id ?? account.account_id ?? "")
-    .filter(Boolean);
-}
-
-function clearPlaidOAuthState() {
-  window.localStorage.removeItem(PLAID_LINK_ASSET_ID_STORAGE_KEY);
-  window.localStorage.removeItem(PLAID_LINK_CONNECTION_ID_STORAGE_KEY);
-  window.localStorage.removeItem(PLAID_LINK_MODE_STORAGE_KEY);
-  window.localStorage.removeItem(PLAID_LINK_TOKEN_STORAGE_KEY);
 }
 
 function storePlaidOAuthState({

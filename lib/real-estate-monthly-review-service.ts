@@ -9,15 +9,20 @@ import {
   getRealEstateAssetDetail
 } from "@/lib/real-estate";
 import {
+  BANK_CONNECTION_SERVER_COLUMNS,
   getPlaidItemConnectionKey,
-  getUniquePlaidAccountConnections
+  hasRecentPlaidAccountRawSync,
+  getUniquePlaidAccountConnections,
+  type PropertyBankConnectionRow
 } from "@/lib/real-estate-bank-connections";
 import {
   getMonthlyDataCoverageAssessment,
   isMonthlyDataCoverageCloseBlocked,
   type RealEstateMonthlyDataCoverageAssessment
 } from "@/lib/real-estate-data-coverage";
+import { getMonthRange } from "@/lib/months";
 import {
+  getReviewMonthDate,
   getTransactionReviewMonth,
   getMonthlyReviewAssessment,
   RENT_TRANSACTION_SEARCH_BUFFER_DAYS
@@ -45,6 +50,9 @@ import type {
 
 const MIN_RENT_CREDIT_REVIEW_AMOUNT = 10;
 const RAW_BANK_TRANSACTION_STALE_MS = 12 * 60 * 60 * 1000;
+const CLOSED_REVIEW_ERROR = "Reopen this monthly review before changing transactions.";
+
+class ClosedExpenseReviewError extends Error {}
 
 export const MONTHLY_AUTO_REVIEW_CLOSE_NOTE =
   "Automatically closed by monthly auto review after rent and expense sync.";
@@ -52,24 +60,6 @@ export const MONTHLY_AUTO_REVIEW_CLOSE_NOTE =
 interface PropertyRentMatchRow {
   monthly_rent: string | number;
   rent_match_tolerance: string | number;
-}
-
-export interface PropertyBankConnectionRow {
-  id: string;
-  provider: string;
-  access_token: string;
-  account_id: string;
-  account_name: string;
-  account_type: string | null;
-  account_subtype: string | null;
-  institution_name: string | null;
-  institution_id: string | null;
-  last_four: string | null;
-  provider_item_id: string;
-  status: string;
-  last_synced_at: string | null;
-  raw_transactions_synced_start_date: string | null;
-  raw_transactions_synced_end_date: string | null;
 }
 
 interface PropertyTransactionClassificationRow {
@@ -159,6 +149,7 @@ export interface RentCreditSyncResult {
 
 export interface ExpenseTransactionSyncResult {
   affectedAssetIds: string[];
+  closedTargetCount: number;
   pendingReviewCount: number;
   provider: string;
   reviewMonth: string;
@@ -185,47 +176,11 @@ export interface RealEstateMonthlyReviewCloseResult {
   wroteLedgerRows: boolean;
 }
 
-function getMonthRange(monthStart: string): { startDate: string; endDate: string } {
-  const start = new Date(`${monthStart}T00:00:00.000Z`);
-  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
-  const endOfMonth = new Date(end.getTime() - 24 * 60 * 60 * 1000);
-
-  return {
-    endDate: endOfMonth.toISOString().slice(0, 10),
-    startDate: monthStart
-  };
-}
-
-function getBufferedMonthRange(
-  monthStart: string,
-  bufferDays: number
-): { startDate: string; endDate: string } {
-  const start = new Date(`${monthStart}T00:00:00.000Z`);
-  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
-  const bufferedStart = new Date(start.getTime() - bufferDays * 24 * 60 * 60 * 1000);
-  const bufferedEnd = new Date(end.getTime() + (bufferDays - 1) * 24 * 60 * 60 * 1000);
-
-  return {
-    endDate: bufferedEnd.toISOString().slice(0, 10),
-    startDate: bufferedStart.toISOString().slice(0, 10)
-  };
-}
-
-function normalizeReviewMonthDate(reviewMonth: string): string {
-  return /^\d{4}-\d{2}$/.test(reviewMonth) ? `${reviewMonth}-01` : reviewMonth;
-}
-
 function isReviewableRentCredit(transaction: BankTransaction): boolean {
   return (
     transaction.direction === "credit" &&
     transaction.amount >= MIN_RENT_CREDIT_REVIEW_AMOUNT
   );
-}
-
-function getPlaidItemGroupKey(
-  connection: Pick<PropertyBankConnectionRow, "access_token" | "provider_item_id">
-): string {
-  return getPlaidItemConnectionKey(connection);
 }
 
 function getRawProviderItemId(
@@ -359,38 +314,6 @@ function mapRawBankTransactionToBankTransaction(
   };
 }
 
-function hasFreshRawBankTransactionCoverage({
-  connection,
-  endDate,
-  now,
-  startDate
-}: {
-  connection: PropertyBankConnectionRow;
-  endDate: string;
-  now: Date;
-  startDate: string;
-}): boolean {
-  if (!connection.last_synced_at) {
-    return false;
-  }
-
-  const lastSyncedAt = new Date(connection.last_synced_at);
-
-  if (
-    !Number.isFinite(lastSyncedAt.getTime()) ||
-    now.getTime() - lastSyncedAt.getTime() > RAW_BANK_TRANSACTION_STALE_MS
-  ) {
-    return false;
-  }
-
-  return (
-    Boolean(connection.raw_transactions_synced_start_date) &&
-    Boolean(connection.raw_transactions_synced_end_date) &&
-    connection.raw_transactions_synced_start_date! <= startDate &&
-    connection.raw_transactions_synced_end_date! >= endDate
-  );
-}
-
 async function loadPropertyRentMatchInput(
   assetId: string
 ): Promise<PropertyRentMatchRow> {
@@ -414,9 +337,7 @@ async function loadPropertyBankConnections(
   const supabase = createServerSupabaseClient();
   const { data, error } = await supabase
     .from("real_estate_bank_connections")
-    .select(
-      "id, provider, access_token, account_id, account_name, account_type, account_subtype, institution_name, institution_id, last_four, provider_item_id, status, last_synced_at, raw_transactions_synced_start_date, raw_transactions_synced_end_date"
-    )
+    .select(BANK_CONNECTION_SERVER_COLUMNS)
     .eq("asset_id", assetId)
     .eq("status", "active")
     .order("account_name", { ascending: true });
@@ -440,7 +361,7 @@ export async function isMonthlyReviewClosed({
     .from("real_estate_monthly_reviews")
     .select("closed_at")
     .eq("asset_id", assetId)
-    .eq("review_month", normalizeReviewMonthDate(reviewMonth))
+    .eq("review_month", getReviewMonthDate(reviewMonth))
     .maybeSingle();
 
   if (error) {
@@ -458,7 +379,7 @@ export async function assertMonthlyReviewIsOpen({
   reviewMonth: string;
 }) {
   if (await isMonthlyReviewClosed({ assetId, reviewMonth })) {
-    throw new Error("Reopen this monthly review before changing transactions.");
+    throw new Error(CLOSED_REVIEW_ERROR);
   }
 }
 
@@ -680,7 +601,7 @@ export async function syncPlaidRawBankTransactionsForConnections({
             status: "disconnected",
             updatedAt: syncedAt
           });
-          disconnectedItemKeys.add(getPlaidItemGroupKey(connection));
+          disconnectedItemKeys.add(getPlaidItemConnectionKey(connection));
 
           return null;
         }
@@ -725,7 +646,8 @@ export async function syncPlaidRawBankTransactionsForConnections({
   };
 }
 
-export async function loadRawBankTransaction(
+export async function loadPropertyRawBankTransaction(
+  assetId: string,
   rawBankTransactionId: string
 ): Promise<BankTransaction | null> {
   if (!rawBankTransactionId) {
@@ -747,7 +669,21 @@ export async function loadRawBankTransaction(
     throw new Error(`Could not load raw bank transaction: ${error.message}`);
   }
 
-  return mapRawBankTransactionToBankTransaction(data as RawBankTransactionRow);
+  const row = data as RawBankTransactionRow;
+  const { data: connections, error: connectionError } = await supabase
+    .from("real_estate_bank_connections")
+    .select("account_id, provider_item_id")
+    .eq("asset_id", assetId)
+    .eq("provider", row.provider)
+    .eq("account_id", row.provider_account_id);
+  if (connectionError) {
+    throw new Error(`Could not check the bank account: ${connectionError.message}`);
+  }
+  if (!connections?.some(connection => getRawProviderItemId(connection) === row.provider_item_id)) {
+    throw new Error("Select a transaction from a bank account linked to this property.");
+  }
+
+  return mapRawBankTransactionToBankTransaction(row);
 }
 
 async function loadRawBankTransactionsForConnections({
@@ -821,8 +757,9 @@ async function fetchConnectedPropertyBankTransactions({
   const connectionsNeedingRefresh = connections.filter(
     (connection) =>
       connection.provider === "plaid" &&
-      !hasFreshRawBankTransactionCoverage({
+      !hasRecentPlaidAccountRawSync({
         connection,
+        cooldownMs: RAW_BANK_TRANSACTION_STALE_MS,
         endDate,
         now,
         startDate
@@ -840,7 +777,7 @@ async function fetchConnectedPropertyBankTransactions({
     const disconnectedItemKeys = new Set(syncResult.disconnectedItemKeys);
 
     usableConnections = connections.filter(
-      (connection) => !disconnectedItemKeys.has(getPlaidItemGroupKey(connection))
+      (connection) => !disconnectedItemKeys.has(getPlaidItemConnectionKey(connection))
     );
   }
 
@@ -1364,7 +1301,7 @@ export async function assignPropertyExpense(input: {
   const { data, error } = await createServerSupabaseClient().rpc("assign_property_expense", {
     p_source: input.assetId,
     p_target: input.targetAssetId,
-    p_month: normalizeReviewMonthDate(input.reviewMonth),
+    p_month: getReviewMonthDate(input.reviewMonth),
     p_raw_id: input.rawBankTransactionId || null,
     p_recorded_id: input.recordedTransactionId || null,
     p_category: input.category,
@@ -1372,6 +1309,9 @@ export async function assignPropertyExpense(input: {
     p_note: input.note
   });
   if (error) {
+    if (error.message === CLOSED_REVIEW_ERROR) {
+      throw new ClosedExpenseReviewError(CLOSED_REVIEW_ERROR);
+    }
     throw new Error(getLedgerWriteErrorMessage("Could not assign expense", error));
   }
   return data as string[];
@@ -1416,7 +1356,7 @@ export async function syncRentCreditsForReviewMonth({
   });
   const { startDate, endDate } = hasExistingRentalIncome
     ? getMonthRange(matchMonth)
-    : getBufferedMonthRange(matchMonth, RENT_TRANSACTION_SEARCH_BUFFER_DAYS);
+    : getMonthRange(matchMonth, RENT_TRANSACTION_SEARCH_BUFFER_DAYS);
   const transactionResult = await fetchPropertyConnectedBankTransactions({
     assetId,
     endDate,
@@ -1644,6 +1584,7 @@ export async function syncExpenseTransactionsForReviewMonth({
   if (!transactionResult) {
     return {
       affectedAssetIds: [],
+      closedTargetCount: 0,
       pendingReviewCount: 0,
       provider: "",
       reviewMonth: reviewMonth.slice(0, 7),
@@ -1705,9 +1646,7 @@ export async function syncExpenseTransactionsForReviewMonth({
   const ruleMatchedDecisions = decisions.filter(
     (decision) => decision.shouldAutoRecordExpense
   );
-  const pendingDecisions = decisions.filter(
-    (decision) => decision.shouldCreatePendingReview
-  );
+  const closedTargetDecisions = new Set<typeof decisions[number]>();
 
   if (ruleMatchedDecisions.length > 0) {
     const now = new Date().toISOString();
@@ -1728,15 +1667,23 @@ export async function syncExpenseTransactionsForReviewMonth({
       const targetAssetId = ruleMatch.assignedAssetId ?? assetId;
 
       if (targetAssetId !== assetId) {
-        const affected = await assignPropertyExpense({
-          assetId, targetAssetId, reviewMonth,
-          rawBankTransactionId: decision.transaction.rawBankTransactionId,
-          recordedTransactionId: decision.classification?.id,
-          category: ruleMatch.category,
-          description: ruleMatch.transactionName,
-          note: null
-        });
-        affected.forEach((id) => affectedAssetIds.add(id));
+        try {
+          const affected = await assignPropertyExpense({
+            assetId, targetAssetId, reviewMonth,
+            rawBankTransactionId: decision.transaction.rawBankTransactionId,
+            recordedTransactionId: decision.classification?.id,
+            category: ruleMatch.category,
+            description: ruleMatch.transactionName,
+            note: null
+          });
+          affected.forEach((id) => affectedAssetIds.add(id));
+          wroteLedgerRows = true;
+        } catch (error) {
+          if (!(error instanceof ClosedExpenseReviewError) || await isMonthlyReviewClosed({ assetId, reviewMonth })) {
+            throw error;
+          }
+          closedTargetDecisions.add(decision);
+        }
         continue;
       }
 
@@ -1774,7 +1721,7 @@ export async function syncExpenseTransactionsForReviewMonth({
       "Could not apply transaction rules"
     );
 
-    wroteLedgerRows = true;
+    wroteLedgerRows ||= ruleLedgerRows.length > 0;
     for (const transaction of claimedRuleTransactions) {
       const cleanupAffectedAssetIds =
         await ignoreOtherPendingRowsForClaimedRawTransaction({
@@ -1792,6 +1739,9 @@ export async function syncExpenseTransactionsForReviewMonth({
     }
   }
 
+  const pendingDecisions = decisions.filter(
+    decision => decision.shouldCreatePendingReview || (!decision.classification && closedTargetDecisions.has(decision))
+  );
   if (pendingDecisions.length > 0) {
     const now = new Date().toISOString();
     await upsertPropertyTransactionLedgerRows(
@@ -1815,7 +1765,7 @@ export async function syncExpenseTransactionsForReviewMonth({
   }
 
   const transactions = decisions
-    .filter((decision) => decision.shouldShowAsUnclassified)
+    .filter(decision => decision.shouldShowAsUnclassified || closedTargetDecisions.has(decision))
     .map((decision) => ({
       accountName: decision.transaction.accountName,
       amount: decision.transaction.amount,
@@ -1830,10 +1780,11 @@ export async function syncExpenseTransactionsForReviewMonth({
 
   return {
     affectedAssetIds: Array.from(affectedAssetIds),
+    closedTargetCount: closedTargetDecisions.size,
     pendingReviewCount: transactions.length,
     provider: transactionResult.provider,
     reviewMonth: reviewMonth.slice(0, 7),
-    ruleMatchedCount: ruleMatchedDecisions.length,
+    ruleMatchedCount: ruleMatchedDecisions.length - closedTargetDecisions.size,
     skippedBankSync: false,
     transactions,
     wroteLedgerRows
@@ -1905,12 +1856,12 @@ export async function closeRealEstateMonthlyReview({
   reviewMonth: string;
   syncBeforeClose?: boolean;
 }): Promise<RealEstateMonthlyReviewCloseResult> {
-  const normalizedReviewMonth = normalizeReviewMonthDate(reviewMonth);
+  const normalizedReviewMonth = getReviewMonthDate(reviewMonth);
   const affectedAssetIds = new Set<string>();
   let wroteLedgerRows = false;
   let rentSyncResult: RentCreditSyncResult | null = null;
   let expenseSyncResult: ExpenseTransactionSyncResult | null = null;
-  const currentProperty = await getRealEstateAssetDetail(assetId);
+  const currentProperty = await getRealEstateAssetDetail(assetId, reviewMonth);
 
   if (!currentProperty) {
     throw new Error("Could not close month: property was not found.");
@@ -1972,7 +1923,7 @@ export async function closeRealEstateMonthlyReview({
     });
   }
 
-  const property = dryRun ? currentProperty : await getRealEstateAssetDetail(assetId);
+  const property = dryRun ? currentProperty : await getRealEstateAssetDetail(assetId, reviewMonth);
 
   if (!property) {
     throw new Error("Could not close month: property was not found.");

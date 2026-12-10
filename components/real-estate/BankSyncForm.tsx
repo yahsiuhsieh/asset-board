@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { checkAndSyncPlaidBankConnections, type RealEstateActionState } from "@/app/actions/real-estate";
 import { Button } from "@/components/ui/button";
@@ -13,13 +12,11 @@ export function BankSyncForm({ propertyId, disabled = false, onResult }: {
   disabled?: boolean;
   onResult?: (state: RealEstateActionState) => void;
 }) {
-  const router = useRouter();
   const [state, action, pending] = useActionState(checkAndSyncPlaidBankConnections.bind(null, propertyId), idle);
 
   useEffect(() => {
     onResult?.(state);
-    if (state.status === "success") router.refresh();
-  }, [state, onResult, router]);
+  }, [state, onResult]);
 
   return <form action={action}>
     <Button type="submit" variant="secondary" disabled={disabled || pending} aria-busy={pending}>

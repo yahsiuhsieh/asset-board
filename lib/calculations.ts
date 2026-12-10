@@ -8,31 +8,17 @@ import type {
   RealEstatePropertyTransaction
 } from "@/types/wealth";
 
-export function getMonthlyOperatingExpenses(
-  property: RealEstateAsset,
-  month?: string
-): number {
-  return getRecordedExpensesForMonth(property.propertyTransactions, month);
-}
-
-export function getYtdAverageMonthlyOperatingExpenses(
-  property: RealEstateAsset,
-  month?: string
-): number {
-  return getYtdAverageMonthlyExpenses(property.propertyTransactions, month);
-}
-
 export function calculateMonthlyNetCashFlow(property: RealEstateAsset): number {
-  return property.monthlyRent - (property.monthlyMortgage + getMonthlyOperatingExpenses(property));
+  return property.monthlyRent - (property.monthlyMortgage + getRecordedExpensesForMonth(property.propertyTransactions));
 }
 
 export function calculateMonthlyNOI(property: RealEstateAsset): number {
-  return property.monthlyRent - getMonthlyOperatingExpenses(property);
+  return property.monthlyRent - getRecordedExpensesForMonth(property.propertyTransactions);
 }
 
 export function calculateAnnualNOI(property: RealEstateAsset): number {
   return (
-    property.monthlyRent - getYtdAverageMonthlyOperatingExpenses(property)
+    property.monthlyRent - getYtdAverageMonthlyExpenses(property.propertyTransactions)
   ) * 12;
 }
 
@@ -49,7 +35,7 @@ export function calculateExpenseRatio(property: RealEstateAsset): number | null 
     return null;
   }
 
-  return getYtdAverageMonthlyOperatingExpenses(property) / property.monthlyRent;
+  return getYtdAverageMonthlyExpenses(property.propertyTransactions) / property.monthlyRent;
 }
 
 export function calculatePropertyEquity(property: RealEstateAsset): number {

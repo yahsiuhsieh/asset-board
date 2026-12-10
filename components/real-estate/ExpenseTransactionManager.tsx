@@ -4,7 +4,6 @@ import s from "./detail.module.css";
 
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { useRouter } from "next/navigation";
 import {
   Ban,
   CheckCircle2,
@@ -23,12 +22,11 @@ import {
   type RealEstateActionState
 } from "@/app/actions/real-estate";
 import { Button } from "@/components/ui/button";
-import { expenseCategoryLabels } from "@/lib/real-estate-expenses";
+import { expenseCategories, expenseCategoryLabels } from "@/lib/real-estate-expenses";
 import { normalizeTransactionNote } from "@/lib/real-estate-transaction-notes";
 import { cn } from "@/lib/utils";
 import type {
   RealEstateAssetDetail,
-  RealEstateExpenseCategory,
   RealEstatePropertyTransaction
 } from "@/types/wealth";
 import {
@@ -48,15 +46,6 @@ const initialActionState: RealEstateActionState = {
   status: "idle",
   message: ""
 };
-
-const categoryOptions: RealEstateExpenseCategory[] = [
-  "taxes",
-  "insurance",
-  "maintenance",
-  "hoa",
-  "utilities",
-  "other"
-];
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -227,7 +216,6 @@ function ExpenseTransactionActions({
   transaction: ExpenseTransactionPreview;
   transactionKey: string;
 }) {
-  const router = useRouter();
   const [state, action] = useActionState(
     classifyPropertyTransaction.bind(null, propertyId),
     initialActionState
@@ -237,9 +225,8 @@ function ExpenseTransactionActions({
   useEffect(() => {
     if (state.status === "success") {
       onClassified(transactionKey);
-      router.refresh();
     }
-  }, [onClassified, router, state.status, transactionKey]);
+  }, [onClassified, state.status, transactionKey]);
 
   if (transaction.classification) {
     return (
@@ -296,7 +283,7 @@ function ExpenseTransactionActions({
               aria-label="Expense category"
               name="category"
             >
-              {categoryOptions.map((category) => (
+              {expenseCategories.map((category) => (
                 <option key={category} value={category}>
                   {expenseCategoryLabels[category]}
                 </option>
@@ -485,7 +472,6 @@ export function ExpenseTransactionManager({
     bulkClassifyPropertyTransactions.bind(null, property.id),
     initialActionState
   );
-  const router = useRouter();
   const [hiddenPreviewTransactionKeys, setHiddenPreviewTransactionKeys] = useState<
     Set<string>
   >(new Set());
@@ -551,8 +537,7 @@ export function ExpenseTransactionManager({
     });
     setSelectedTransactionKeys(new Set());
     setSubmittedBulkTransactionKeys(new Set());
-    router.refresh();
-  }, [bulkState.status, router, submittedBulkTransactionKeys]);
+  }, [bulkState.status, submittedBulkTransactionKeys]);
 
   const handleClassified = useCallback((transactionKey: string) => {
     setHiddenPreviewTransactionKeys((currentKeys) => {

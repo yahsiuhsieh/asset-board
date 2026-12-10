@@ -1,5 +1,4 @@
 import {
-  annualStatementExpenseCategories,
   getAnnualStatementMonthCount,
   getPortfolioAnnualStatement,
   type RealEstateAnnualStatement,
@@ -9,6 +8,7 @@ import {
   getPortfolioAnnualExportRows,
   type PortfolioAnnualTransactionExportRow
 } from "@/lib/real-estate-transaction-export";
+import { expenseCategories, expenseCategoryLabels } from "@/lib/real-estate-expenses";
 import { getAnnualReportPeriod } from "@/lib/real-estate-annual-period";
 import {
   isHardBlockingAnnualQualityIssue,
@@ -17,8 +17,7 @@ import {
 } from "@/lib/real-estate-annual-quality";
 import type {
   RealEstateAssetDetail,
-  RealEstateExpenseCategory,
-  RealEstatePropertyTransaction
+  RealEstateExpenseCategory
 } from "@/types/wealth";
 
 export const annualReportTransactionPreviewLimit = 25;
@@ -29,7 +28,6 @@ export interface AnnualReportStatus {
   blockingIssueCount: number;
   warningIssueCount: number;
   hardBlockingIssueCount: number;
-  issuePropertyCount: number;
 }
 
 export interface AnnualReportPortfolioSummary {
@@ -66,7 +64,6 @@ export interface AnnualReportPropertyScorecard {
   equity: number;
   monthlyRent: number;
   monthlyMortgage: number;
-  reportMonthCount: number;
   expectedRent: number;
   rentCollected: number;
   rentVariance: number;
@@ -77,7 +74,6 @@ export interface AnnualReportPropertyScorecard {
   cashFlowAfterDebtService: number;
   cashOnCashReturn: number | null;
   expenseRatio: number | null;
-  transactionCount: number;
   rentalIncomeTransactionCount: number;
   expenseTransactionCount: number;
   blockingIssues: AnnualQualityIssue[];
@@ -102,39 +98,13 @@ export interface PortfolioAnnualReportModel {
   statement: RealEstateAnnualStatement;
   expenseCategoryRows: AnnualReportExpenseCategoryRow[];
   propertyScorecards: AnnualReportPropertyScorecard[];
-  propertyComparisonRows: RealEstateAnnualStatementRow[];
   annualQualityResults: PropertyAnnualQualityResult[];
   transactionRows: PortfolioAnnualTransactionExportRow[];
   transactionSummary: AnnualReportTransactionSummary;
 }
 
-const expenseCategoryLabels: Record<RealEstateExpenseCategory, string> = {
-  taxes: "Taxes",
-  insurance: "Insurance",
-  maintenance: "Maintenance",
-  hoa: "HOA",
-  utilities: "Utilities",
-  other: "Other"
-};
-
 function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
-}
-
-function getTransactionYear(transaction: RealEstatePropertyTransaction): string {
-  return transaction.postedAt.slice(0, 4);
-}
-
-function getAnnualTransactions(
-  property: RealEstateAssetDetail,
-  year: string,
-  throughMonth?: string | null
-): RealEstatePropertyTransaction[] {
-  return property.propertyTransactions.filter(
-    (transaction) =>
-      getTransactionYear(transaction) === year &&
-      (!throughMonth || transaction.postedAt.slice(0, 7) <= throughMonth)
-  );
 }
 
 function getQualityResult(
@@ -167,9 +137,6 @@ function getAnnualReportStatus(
     annualQualityResults.map((result) => result.warningIssues.length)
   );
   const hardBlockingIssueCount = getHardBlockingIssueCount(annualQualityResults);
-  const issuePropertyCount = annualQualityResults.filter(
-    (result) => result.issues.length > 0
-  ).length;
 
   if (hardBlockingIssueCount > 0) {
     return {
@@ -177,8 +144,7 @@ function getAnnualReportStatus(
       tone: "negative",
       blockingIssueCount,
       warningIssueCount,
-      hardBlockingIssueCount,
-      issuePropertyCount
+      hardBlockingIssueCount
     };
   }
 
@@ -188,8 +154,7 @@ function getAnnualReportStatus(
       tone: "warning",
       blockingIssueCount,
       warningIssueCount,
-      hardBlockingIssueCount,
-      issuePropertyCount
+      hardBlockingIssueCount
     };
   }
 
@@ -199,8 +164,7 @@ function getAnnualReportStatus(
       tone: "warning",
       blockingIssueCount,
       warningIssueCount,
-      hardBlockingIssueCount,
-      issuePropertyCount
+      hardBlockingIssueCount
     };
   }
 
@@ -209,8 +173,7 @@ function getAnnualReportStatus(
     tone: "positive",
     blockingIssueCount,
     warningIssueCount,
-    hardBlockingIssueCount,
-    issuePropertyCount
+    hardBlockingIssueCount
   };
 }
 
@@ -238,7 +201,7 @@ function getExpenseCategoryRows(
   statement: RealEstateAnnualStatement,
   transactionRows: PortfolioAnnualTransactionExportRow[]
 ): AnnualReportExpenseCategoryRow[] {
-  return annualStatementExpenseCategories.map((category) => {
+  return expenseCategories.map((category) => {
     const amount = statement.totalRow[category];
 
     return {
@@ -293,7 +256,6 @@ function getPropertyScorecards(
       throw new Error(`Missing annual report property ${row.propertyId}.`);
     }
 
-    const annualTransactions = getAnnualTransactions(property, year, throughMonth);
     const reportMonthCount = getAnnualStatementMonthCount(
       property,
       year,
@@ -321,7 +283,6 @@ function getPropertyScorecards(
       equity: property.currentMarketValue - property.remainingMortgageBalance,
       monthlyRent: property.monthlyRent,
       monthlyMortgage: property.monthlyMortgage,
-      reportMonthCount,
       expectedRent,
       rentCollected: row.rentCollected,
       rentVariance: row.rentCollected - expectedRent,
@@ -332,7 +293,6 @@ function getPropertyScorecards(
       cashFlowAfterDebtService: row.cashFlowAfterDebtService,
       cashOnCashReturn: row.cashOnCashReturn,
       expenseRatio: row.expenseRatio,
-      transactionCount: annualTransactions.length,
       rentalIncomeTransactionCount: propertyTransactionRows.filter(
         (transaction) => transaction.type === "rental_income"
       ).length,
@@ -384,7 +344,6 @@ export function getPortfolioAnnualReportModel(
       generatedAt,
       period.throughMonth
     ),
-    propertyComparisonRows: statement.propertyRows,
     annualQualityResults,
     transactionRows,
     transactionSummary: getTransactionSummary(transactionRows)

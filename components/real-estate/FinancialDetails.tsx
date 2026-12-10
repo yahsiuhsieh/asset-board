@@ -5,7 +5,8 @@ import {
   calculateAnnualNOI, calculateCapRate, calculateCashOnCashReturn, calculateExpenseRatio,
   calculateMonthlyNOI, calculateTotalReturnSincePurchase, calculateTotalReturnSincePurchaseAmount
 } from "@/lib/calculations";
-import { getCurrentMonth, getRecordedExpensesForMonth } from "@/lib/real-estate-expenses";
+import { getCurrentMonth } from "@/lib/months";
+import { getRecordedExpensesForMonth } from "@/lib/real-estate-expenses";
 import type { RealEstateAssetDetail } from "@/types/wealth";
 import { FinancialMetricLabel } from "./FinancialMetricLabel";
 import { MetricBenchmarkInfo, type MetricBenchmarkType } from "./MetricBenchmarkBand";

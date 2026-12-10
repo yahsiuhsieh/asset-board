@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { isAuthorizedCronRequest, isCronDryRun } from "@/lib/cron-auth";
 
 import {
   normalizeSemiannualReportPeriod,
@@ -7,12 +8,6 @@ import {
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function isDryRun(request: NextRequest): boolean {
-  const value = request.nextUrl.searchParams.get("dryRun");
-
-  return value === "1" || value === "true";
-}
 
 function getOptionalQueryParam(
   request: NextRequest,
@@ -24,9 +19,7 @@ function getOptionalQueryParam(
 }
 
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get("authorization");
-
-  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCronRequest(request)) {
     return Response.json({ ok: false }, { status: 401 });
   }
 
@@ -46,7 +39,7 @@ export async function GET(request: NextRequest) {
   }
 
   const result = await runSemiannualRealEstateReport({
-    dryRun: isDryRun(request),
+    dryRun: isCronDryRun(request.nextUrl.searchParams),
     throughMonth,
     year
   });

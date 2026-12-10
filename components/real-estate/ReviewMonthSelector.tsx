@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { getCurrentMonth } from "@/lib/real-estate-expenses";
+import { getCurrentMonth } from "@/lib/months";
 import s from "./detail.module.css";
 
 const monthNames = Array.from({ length: 12 }, (_, index) =>

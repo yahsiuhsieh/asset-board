@@ -1,48 +1,17 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
 const require = createRequire(import.meta.url);
 
-async function loadTsModule(pathname, requireModule = require) {
-  const source = await readFile(new URL(pathname, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
+function loadTsModule(path, requireModule = require) {
   const env = { ...process.env };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      AbortSignal,
-      Buffer,
-      Date,
-      URL,
-      URLSearchParams,
-      console,
-      exports: module.exports,
-      fetch,
-      module,
-      process: { env },
-      require: requireModule
-    },
-    {
-      filename: pathname
-    }
-  );
-
-  return {
-    env,
-    exports: module.exports
-  };
+  const exports = loadTs(path.slice(3), {
+    globals: { AbortSignal, Buffer, console, fetch, process: { env } },
+    require: requireModule
+  });
+  return { env, exports };
 }
 
 function bankQuery(overrides = {}) {

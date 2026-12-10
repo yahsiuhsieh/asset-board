@@ -29,9 +29,10 @@ interface TooltipProps {
   height: number;
   clearance: number;
   centerVertically?: boolean;
+  dockInside?: boolean;
 }
 
-export function PerformanceTooltip({ id, title, rows, x, y, width, height, clearance, centerVertically = false }: TooltipProps) {
+export function PerformanceTooltip({ id, title, rows, x, y, width, height, clearance, centerVertically = false, dockInside = false }: TooltipProps) {
   const card = useRef<HTMLDivElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
 
@@ -44,7 +45,9 @@ export function PerformanceTooltip({ id, title, rows, x, y, width, height, clear
     const dock = right + el.offsetWidth > width && left < 0;
     const targetX = dock ? Math.max(0, (width - el.offsetWidth) / 2) : right + el.offsetWidth <= width ? right : left;
     const offsetY = centerVertically ? el.offsetHeight / 2 : 20;
-    const targetY = dock ? -el.offsetHeight - 6 : Math.max(0, Math.min(height - el.offsetHeight, y - offsetY));
+    const targetY = dock
+      ? dockInside ? Math.max(0, height - el.offsetHeight) : -el.offsetHeight - 6
+      : Math.max(0, Math.min(height - el.offsetHeight, y - offsetY));
     const transform = (a: number, b: number) => `translate(${a}px, ${b}px)`;
     const previous = last.current;
     el.style.transform = transform(targetX, targetY);
@@ -59,7 +62,7 @@ export function PerformanceTooltip({ id, title, rows, x, y, width, height, clear
       { transform: transform(targetX, targetY) }
     ], { duration: 160, easing: "ease-out" });
     return () => animation.cancel();
-  }, [x, y, width, height, clearance, centerVertically, title]);
+  }, [x, y, width, height, clearance, centerVertically, dockInside, title]);
 
   return <div ref={card} id={id} role="tooltip" className={s.readout}>
     <strong>{title}</strong>

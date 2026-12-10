@@ -8,7 +8,7 @@ import {
   calculatePropertyEquity
 } from "@/lib/calculations";
 import { getPortfolioAnnualStatement } from "@/lib/real-estate-annual-statement";
-import { getRentalIncomeForMonth } from "@/lib/real-estate-rent";
+import { getRentalIncomeForMonth } from "@/lib/real-estate-monthly-review";
 
 interface RealEstateListPageProps {
   properties: PortfolioProperty[];

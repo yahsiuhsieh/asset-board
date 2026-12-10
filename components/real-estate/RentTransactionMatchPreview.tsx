@@ -2,7 +2,6 @@
 
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { useRouter } from "next/navigation";
 import { Ban, CheckCircle2, ChevronDown, RotateCcw, Search } from "lucide-react";
 
 import {
@@ -149,7 +148,6 @@ function RentMatchAction({
   onClassified: (matchKey: string) => void;
   propertyId: string;
 }) {
-  const router = useRouter();
   const [state, action] = useActionState(
     classifyRentCreditTransaction.bind(null, propertyId),
     applyInitialState
@@ -163,9 +161,8 @@ function RentMatchAction({
   useEffect(() => {
     if (state.status === "success") {
       onClassified(matchKey);
-      router.refresh();
     }
-  }, [matchKey, onClassified, router, state.status]);
+  }, [matchKey, onClassified, state.status]);
 
   if (state.status === "success") {
     return (
@@ -431,7 +428,6 @@ export function RentTransactionMatchPreview({
   property: RealEstateAssetDetail;
   reviewMonth: string;
 }) {
-  const router = useRouter();
   const [state, formAction] = useActionState(
     previewRentTransactionMatches.bind(null, property.id),
     initialState
@@ -441,12 +437,6 @@ export function RentTransactionMatchPreview({
   const hasActiveBankConnection = property.bankConnections.some(
     (connection) => connection.status === "active"
   );
-
-  useEffect(() => {
-    if (state.status === "success") {
-      router.refresh();
-    }
-  }, [router, state.status]);
 
   useEffect(() => {
     setHiddenMatchKeys(new Set());

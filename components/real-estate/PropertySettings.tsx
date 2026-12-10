@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
@@ -7,17 +8,18 @@ import { ArrowUpRight, SlidersHorizontal, Building2, ChartNoAxesCombined, Chevro
 import type { RealEstateAsset, RealEstateBankConnection } from "@/types/wealth";
 import type { PortfolioScene } from "@/lib/portfolio-scenes";
 import type { PropertyValuationUsageStatus } from "@/lib/valuations/property-valuation-usage";
-import { RealEstatePropertyForm } from "@/components/dashboard/RealEstatePropertyForm";
-import { CoverPhotoUploadButton } from "./CoverPhotoUploadButton";
-import { PlaidConnectionManager } from "./PlaidConnectionManager";
 import { PropertyImage } from "./PropertyImage";
-import { ValuationManager } from "./ValuationManager";
 import { getExternalMapUrl } from "@/lib/maps";
-import { PropertyLocationForm } from "./PropertyLocationForm";
-import { PropertyMap } from "./PropertyMap";
 import { ReviewTaskDialog } from "./ReviewTaskDialog";
 import s from "./settings.module.css";
 import { NavigationIcon } from "./NavigationIcon";
+
+const RealEstatePropertyForm = dynamic(() => import("@/components/dashboard/RealEstatePropertyForm").then(module => module.RealEstatePropertyForm));
+const CoverPhotoUploadButton = dynamic(() => import("./CoverPhotoUploadButton").then(module => module.CoverPhotoUploadButton));
+const PlaidConnectionManager = dynamic(() => import("./PlaidConnectionManager").then(module => module.PlaidConnectionManager));
+const ValuationManager = dynamic(() => import("./ValuationManager").then(module => module.ValuationManager));
+const PropertyLocationForm = dynamic(() => import("./PropertyLocationForm").then(module => module.PropertyLocationForm));
+const PropertyMap = dynamic(() => import("./PropertyMap").then(module => module.PropertyMap));
 
 const sections = [
   { id: "information", title: "Property information", icon: NotebookText },

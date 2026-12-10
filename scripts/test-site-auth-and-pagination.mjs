@@ -1,21 +1,11 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
-async function loadModule(path, globals = {}) {
-  const source = await readFile(new URL(path, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
-  });
-  const exports = {};
-  vm.runInNewContext(outputText, {
-    exports, require: createRequire(import.meta.url), ...globals
-  });
-  return exports;
+function loadModule(path, { require = createRequire(import.meta.url), ...globals } = {}) {
+  return loadTs(path.slice(3), { globals, require });
 }
 
 test("the site verifies the cookie signature and its full 24-hour lifetime", async () => {
@@ -45,6 +35,29 @@ test("login redirects preserve local paths and reject invalid path formats", asy
   for (const path of ["real-estate", "//", "/\\", "/\t", "/\n"]) {
     assert.equal(getSafeSiteAuthRedirectPath(path), "/", JSON.stringify(path));
   }
+});
+
+test("cron routes require the configured bearer credential before calling a job", async () => {
+  const env = { CRON_SECRET: "fixture-cron-secret" };
+  const { isAuthorizedCronRequest } = loadTs("lib/cron-auth.ts", {
+    globals: { process: { env } },
+    require: createRequire(import.meta.url)
+  });
+  const authorization = { authorization: "Bearer fixture-cron-secret" };
+  const request = new Request("https://example.invalid", { headers: authorization });
+  assert.equal(isAuthorizedCronRequest(request), true);
+  assert.equal(isAuthorizedCronRequest(new Request(request.url)), false);
+  delete env.CRON_SECRET;
+  assert.equal(isAuthorizedCronRequest(request), false);
+});
+
+test("review months validate the calendar month and preserve UTC date boundaries", () => {
+  const { getMonthRange, parseMonthKey } = loadTs("lib/months.ts");
+  assert.equal(parseMonthKey("2026-13"), null);
+  assert.equal(parseMonthKey("2026-12-03"), null);
+  assert.equal(parseMonthKey("2026-12-01"), "2026-12");
+  assert.deepEqual({ ...getMonthRange("2024-02") }, { startDate: "2024-02-01", endDate: "2024-02-29" });
+  assert.deepEqual({ ...getMonthRange("2026-12", 10) }, { startDate: "2026-11-21", endDate: "2027-01-10" });
 });
 
 test("report pagination reads the oldest rows even with a small database row limit", async () => {

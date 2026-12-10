@@ -1,178 +1,124 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { PropertyValueEquityPoint } from "@/lib/real-estate-history";
 import { axisMoney, axisMonth, PerformanceTooltip } from "./PerformanceTooltip";
 import s from "./detail.module.css";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { PropertyValueEquityPoint } from "@/lib/real-estate-history";
 
-const currencyFormatter = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 0
-});
-const chartColors = {
-  value: "hsl(var(--chart-value))",
-  mortgage: "hsl(var(--chart-mortgage))",
-  equity: "hsl(var(--chart-equity))",
-} as const;
-
-const propertyValueLineConfigs = [
-  {
-    dataKey: "currentMarketValue",
-    label: "Current Value",
-    stroke: chartColors.value
-  },
-  {
-    dataKey: "remainingMortgageBalance",
-    label: "Mortgage Balance",
-    stroke: chartColors.mortgage
-  },
-  {
-    dataKey: "equity",
-    label: "Equity",
-    stroke: chartColors.equity
-  }
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const series = [
+  { key: "currentMarketValue", label: "Current Value", color: "hsl(var(--chart-value))" },
+  { key: "remainingMortgageBalance", label: "Mortgage Balance", color: "hsl(var(--chart-mortgage))" },
+  { key: "equity", label: "Equity", color: "hsl(var(--chart-equity))" }
 ] as const;
 
-const chartMargin = { bottom: 0, left: 0, right: 12, top: 18 };
-const chartAxisColor = "hsl(var(--muted-foreground))";
-const chartGridColor = "hsl(var(--border))";
-const chartDotFill = "hsl(var(--card))";
-function getPropertyValueGradientId(dataKey: string) {
-  return `property-value-${dataKey}-area`;
+const height = 256;
+const top = 18;
+const bottom = height - 28;
+const left = 58;
+const right = 12;
+
+function ValueHistoryPlot({ points }: { points: PropertyValueEquityPoint[] }) {
+  const plot = useRef<HTMLDivElement>(null);
+  const detailId = useId();
+  const [width, setWidth] = useState(640);
+  const [activeIndex, setActiveIndex] = useState<number>();
+  const [focusIndex, setFocusIndex] = useState(points.length - 1);
+
+  useEffect(() => {
+    if (!plot.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(left + right + 1, entry.contentRect.width)));
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const values = points.flatMap(point => series.map(item => point[item.key]));
+  const maximum = Math.max(0, ...values);
+  const minimum = Math.min(0, ...values);
+  const span = Math.max(1, maximum - minimum);
+  const magnitude = 10 ** Math.floor(Math.log10(span / 4));
+  const step = ([1, 2, 5, 10].find(value => value * magnitude >= span / 4) ?? 10) * magnitude;
+  const low = Math.floor(minimum / step) * step;
+  const high = Math.max(low + step, Math.ceil(maximum / step) * step);
+  const ticks = Array.from({ length: Math.round((high - low) / step) + 1 }, (_, index) => low + index * step);
+  const plotWidth = width - left - right;
+  const x = (index: number) => left + (points.length === 1 ? plotWidth / 2 : index * plotWidth / (points.length - 1));
+  const y = (value: number) => top + (high - value) * (bottom - top) / (high - low);
+  const monthIndices = points.flatMap((point, index) =>
+    index === 0 || point.date.slice(0, 7) !== points[index - 1].date.slice(0, 7) ? [index] : []
+  );
+  let lastLabel = -Infinity;
+  const visibleLabels = monthIndices.filter(index => {
+    if (x(index) - lastLabel < 36) return false;
+    lastLabel = x(index);
+    return true;
+  });
+  const active = activeIndex === undefined ? undefined : points[activeIndex];
+
+  return <div className={s.valuePlot} ref={plot} onPointerLeave={() => setActiveIndex(undefined)}
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setActiveIndex(undefined); }}>
+    <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} role="img" aria-label="Property value, mortgage and equity history">
+      <defs>
+        {series.map(item => <linearGradient key={item.key} id={detailId + item.key} x2="0" y2="1">
+          <stop offset="0%" stopColor={item.color} stopOpacity={0.22}/>
+          <stop offset="100%" stopColor={item.color} stopOpacity={0.025}/>
+        </linearGradient>)}
+      </defs>
+      {ticks.map(value => <g key={value}>
+        <line x1={left} x2={width - right} y1={y(value)} y2={y(value)} stroke="hsl(var(--border))" strokeDasharray="3 3"/>
+        <text x={left - 8} y={y(value) + 4} textAnchor="end">{axisMoney.format(value)}</text>
+      </g>)}
+      {visibleLabels.map(index => <text key={points[index].date} x={x(index)} y={height - 7} textAnchor="middle">
+        {axisMonth(points[index].date)}
+      </text>)}
+      {series.map(item => {
+        const coordinates = points.map((point, index) => `${x(index)},${y(point[item.key])}`).join(" ");
+        return <g key={item.key}>
+          {points.length > 1 && <polygon points={`${x(0)},${y(0)} ${coordinates} ${x(points.length - 1)},${y(0)}`}
+            fill={`url(#${detailId}${item.key})`}/>}
+          <polyline points={coordinates} fill="none" stroke={item.color} strokeWidth={2.5} strokeLinejoin="round"/>
+          {points.map((point, index) => <circle key={point.date} cx={x(index)} cy={y(point[item.key])} r={index === activeIndex ? 5 : 3}
+            stroke={item.color} strokeWidth={2} fill={index === activeIndex ? item.color : "hsl(var(--card))"}/>)}
+        </g>;
+      })}
+    </svg>
+    {points.map((point, index) => {
+      const start = index === 0 ? left - 10 : (x(index - 1) + x(index)) / 2;
+      const end = index === points.length - 1 ? width : (x(index) + x(index + 1)) / 2;
+      return <button key={point.date} type="button" className={s.valuePoint}
+        data-history-point={index} tabIndex={index === focusIndex ? 0 : -1}
+        style={{ insetInlineStart: `${start / width * 100}%`, width: `${(end - start) / width * 100}%` }}
+        aria-label={`Value, mortgage and equity on ${point.date}`}
+        aria-describedby={index === activeIndex ? detailId : undefined}
+        onFocus={() => { setFocusIndex(index); setActiveIndex(index); }}
+        onPointerEnter={event => { if (event.pointerType !== "touch") setActiveIndex(index); }}
+        onClick={() => setActiveIndex(index)} onKeyDown={event => {
+          if (event.key === "Escape") { setActiveIndex(undefined); return; }
+          const next = event.key === "ArrowLeft" ? index - 1 : event.key === "ArrowRight" ? index + 1 : null;
+          if (next === null) return;
+          event.preventDefault();
+          plot.current?.querySelector<HTMLButtonElement>(`[data-history-point="${next}"]`)?.focus();
+        }}/>;
+    })}
+    {active && activeIndex !== undefined && <PerformanceTooltip id={detailId} title={active.date} width={width} height={height}
+      x={x(activeIndex)} y={y(active.currentMarketValue)} clearance={6} dockInside
+      rows={series.map(item => ({ label: item.label, color: item.color, value: money.format(active[item.key]) }))}/>}
+  </div>;
 }
 
-function ChartLegend({
-  items
-}: {
-  items: Array<{
-    color: string;
-    label: string;
-  }>;
-}) {
-  return (
-    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground">
-      {items.map((item) => (
-        <span className="inline-flex items-center gap-2" key={item.label}>
-          <span
-            aria-hidden="true"
-            className="h-2.5 w-2.5 rounded-full"
-            style={{ backgroundColor: item.color }}
-          />
+export function PropertyValueEquityChart({ points, year }: { points: PropertyValueEquityPoint[]; year: string }) {
+  return <article className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-7">
+    <h3 className="mb-4 text-xl font-semibold tracking-tight">Value, Mortgage & Equity</h3>
+    {points.length > 0 ? <>
+      <ValueHistoryPlot points={points}/>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground">
+        {series.map(item => <span key={item.key} className="inline-flex items-center gap-2">
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }}/>
           {item.label}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-export function PropertyValueEquityChart({
-  points, year
-}: {
-  points: PropertyValueEquityPoint[];
-  year: string;
-}) {
-  const [width, setWidth] = useState(0);
-  const monthTicks = points.filter((p,i) => i === 0 || points[i-1].date.slice(0,7) !== p.date.slice(0,7)).map(p => p.date);
-  return (
-    <div className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-7">
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h3 className="text-xl font-semibold tracking-tight">Value, Mortgage & Equity</h3>
-        <span className="text-sm font-medium text-muted-foreground">
-          {points.length} point{points.length === 1 ? "" : "s"}
-        </span>
+        </span>)}
       </div>
-      {points.length > 0 ? (
-        <div className="min-w-0">
-          <div className={s.chartDock}><div className="relative h-64 min-w-0">
-            <ResponsiveContainer onResize={setWidth} height="100%" minWidth={0} width="100%">
-              <AreaChart data={points} margin={chartMargin}>
-                <defs>
-                  {propertyValueLineConfigs.map((config) => (
-                    <linearGradient
-                      id={getPropertyValueGradientId(config.dataKey)}
-                      key={config.dataKey}
-                      x1="0"
-                      x2="0"
-                      y1="0"
-                      y2="1"
-                    >
-                      <stop offset="5%" stopColor={config.stroke} stopOpacity={0.26} />
-                      <stop offset="95%" stopColor={config.stroke} stopOpacity={0.03} />
-                    </linearGradient>
-                  ))}
-                </defs>
-                <CartesianGrid
-                  stroke={chartGridColor}
-                  strokeDasharray="3 3"
-                  vertical={false}
-                />
-                <XAxis
-                  axisLine={false}
-                  dataKey="date"
-                  ticks={monthTicks}
-                  tickFormatter={axisMonth}
-                  fontSize={12}
-                  tick={{ fill: chartAxisColor }}
-                  tickLine={false}
-                  tickMargin={8}
-                />
-                <YAxis
-                  axisLine={false}
-                  fontSize={12}
-                  tick={{ fill: chartAxisColor }}
-                  tickFormatter={value => axisMoney.format(Number(value))}
-                  tickLine={false}
-                  width={58}
-                />
-                <Tooltip
-                  isAnimationActive={false}
-                  wrapperStyle={{ position: "absolute", inset: 0, transform: "none", pointerEvents: "none" }}
-                  content={({ active, label, coordinate, payload }) => {
-                    const point: PropertyValueEquityPoint | undefined = payload?.[0]?.payload;
-                    if (!active || !coordinate || !point || !width) return null;
-                    return <PerformanceTooltip title={String(label)} width={width} height={256}
-                      x={coordinate.x} y={coordinate.y ?? 100} clearance={6}
-                      rows={[
-                        { label: "Current Value", value: currencyFormatter.format(point.currentMarketValue), color: chartColors.value },
-                        { label: "Equity", value: currencyFormatter.format(point.equity), color: chartColors.equity },
-                        { label: "Mortgage Balance", value: currencyFormatter.format(point.remainingMortgageBalance), color: chartColors.mortgage }
-                      ]}/>;
-                  }}
-                />
-                {propertyValueLineConfigs.map((config) => (
-                  <Area
-                    activeDot={{ fill: config.stroke, r: 5 }}
-                    dataKey={config.dataKey}
-                    dot={{
-                      fill: chartDotFill,
-                      r: 3,
-                      stroke: config.stroke,
-                      strokeWidth: 2
-                    }}
-                    fill={`url(#${getPropertyValueGradientId(config.dataKey)})`}
-                    key={config.dataKey}
-                    stroke={config.stroke}
-                    strokeWidth={2.5}
-                    type="monotone"
-                  />
-                ))}
-              </AreaChart>
-            </ResponsiveContainer></div>
-          </div>
-          <ChartLegend
-            items={propertyValueLineConfigs.map((config) => ({
-              color: config.stroke,
-              label: config.label
-            }))}
-          />
-        </div>
-      ) : (
-        <div className="flex h-64 items-center justify-center rounded-md bg-secondary text-sm font-semibold text-muted-foreground">
-          No value history for {year}.
-        </div>
-      )}
-    </div>
-  );
+    </> : <div className="flex h-64 items-center justify-center rounded-md bg-secondary text-sm font-semibold text-muted-foreground">
+      No value history for {year}.
+    </div>}
+  </article>;
 }

@@ -4,6 +4,7 @@ import { sceneFileBase } from "@/lib/portfolio-scenes";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, { params }: { params: Promise<{ location: string }> }) {
+  if (process.env.NODE_ENV === "production") return new Response(null, { status: 404 });
   const base = sceneFileBase((await params).location);
   if (!base) return new Response(null, { status: 404 });
   try {

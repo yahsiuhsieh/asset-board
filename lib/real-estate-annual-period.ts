@@ -116,3 +116,11 @@ export function isMonthInAnnualReportPeriod({
     (!throughMonth || normalizedMonth <= throughMonth)
   );
 }
+
+export function getPeriodTransactions<T extends { postedAt: string }>(
+  transactions: T[],
+  year: string,
+  throughMonth?: string | null
+): T[] {
+  return transactions.filter(({ postedAt }) => isMonthInAnnualReportPeriod({ month: postedAt, year, throughMonth }));
+}

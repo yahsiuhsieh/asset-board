@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { CalendarCheck2, ChartNoAxesCombined, Landmark } from "lucide-react";
+import { ArrowLeft, CalendarCheck2, ChartNoAxesCombined, Landmark } from "lucide-react";
 import s from "./detail.module.css";
 import { NavigationIcon } from "./NavigationIcon";
 
@@ -16,7 +16,22 @@ export type PropertySection = typeof pages[number]["id"];
 
 let lastPage: { assetId: string; section: PropertySection } | undefined;
 
-export function PropertyPageNav({ assetId, section }: { assetId: string; section: PropertySection }) {
+export function usePropertySection(): PropertySection {
+  const segment = useSelectedLayoutSegment();
+  return segment === "monthly-review" || segment === "financial-details" ? segment : "performance";
+}
+
+export function PropertyBreadcrumb({ defaultYear }: { defaultYear: string }) {
+  const year = useSearchParams().get("annualReportYear");
+  const annualReportYear = year && /^[1-9]\d{3}$/.test(year) ? year : defaultYear;
+  return <div className={s.crumb}>
+    <Link href={{ pathname: "/real-estate", query: { annualReportYear } }}><ArrowLeft size={15}/> Property portfolio</Link>
+    <span aria-hidden="true">/</span><h1>Property overview</h1>
+  </div>;
+}
+
+export function PropertyPageNav({ assetId }: { assetId: string }) {
+  const section = usePropertySection();
   const nav = useRef<HTMLElement>(null);
   const search = useSearchParams();
   const router = useRouter();

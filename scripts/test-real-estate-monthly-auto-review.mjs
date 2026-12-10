@@ -1,49 +1,13 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
+import { loadTs } from "./support/load-ts.mjs";
 
-async function loadTsModule(relativePath, mocks = {}) {
-  const source = await readFile(new URL(relativePath, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      fetch: async () => {
-        throw new Error("Unexpected fetch call.");
-      },
-      module,
-      process,
-      require: (specifier) => {
-        if (specifier in mocks) {
-          return mocks[specifier];
-        }
-
-        throw new Error(`Unexpected require: ${specifier}`);
-      }
-    },
-    {
-      filename: relativePath
-    }
-  );
-
-  return module.exports;
+function loadTsModule(path, mocks = {}) {
+  return loadTs(path.slice(3), { mocks, globals: { process } });
 }
 
-const monthlyReviewHelpers = await loadTsModule("../lib/real-estate-monthly-review.ts");
-const emailHelpers = await loadTsModule("../lib/real-estate-monthly-review-email.ts", {
-  "@/lib/report-email": await loadTsModule("../lib/report-email.ts")
-});
+const monthlyReviewHelpers = loadTs("lib/real-estate-monthly-review.ts");
+const emailHelpers = loadTs("lib/real-estate-monthly-review-email.ts");
 
 function createServiceMocks({
   coverageStatus = "complete",
@@ -497,9 +461,21 @@ test("a stored raw transaction without a connection keeps its identity in the le
     posted_at: "2026-12-28", title: "Rent", description: "January rent", memo: null,
     amount: "1200.50", direction: "credit"
   };
+  let linkedItem = "item";
   const service = await loadServiceModule({
     onSupabase: () => ({
       from(table) {
+        if (table === "real_estate_bank_connections") {
+          const filters = {};
+          return {
+            select() { return this; },
+            eq(column, value) { filters[column] = value; return this; },
+            then(resolve) {
+              assert.deepEqual(filters, { asset_id: "property", provider: "plaid", account_id: "checking" });
+              return resolve({ data: [{ account_id: "checking", provider_item_id: linkedItem }], error: null });
+            }
+          };
+        }
         assert.equal(table, "real_estate_raw_bank_transactions");
         return {
           select() { return this; },
@@ -513,7 +489,7 @@ test("a stored raw transaction without a connection keeps its identity in the le
       }
     })
   });
-  const transaction = await service.loadRawBankTransaction(raw.id);
+  const transaction = await service.loadPropertyRawBankTransaction("property", raw.id);
   const row = service.buildPropertyTransactionLedgerRow({
     assetId: "property", category: null, classification: "rental_income", note: null,
     provider: "plaid", rentPeriodMonth: "2027-01-01", transaction, updatedAt: "2027-01-02"
@@ -524,6 +500,11 @@ test("a stored raw transaction without a connection keeps its identity in the le
   assert.equal(row.amount, 1200.5);
   assert.equal(row.posted_at, "2026-12-28");
   assert.equal(service.getPropertyTransactionReviewMonth(row), "2027-01-01");
+  linkedItem = "other-item";
+  await assert.rejects(
+    service.loadPropertyRawBankTransaction("property", raw.id),
+    /linked to this property/
+  );
 });
 
 test("closed months show the same rent variance in the assessment, job result, HTML and text email", async () => {

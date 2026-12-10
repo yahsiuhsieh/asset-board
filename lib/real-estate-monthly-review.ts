@@ -1,3 +1,4 @@
+import { getCurrentMonth } from "@/lib/months";
 import type {
   RealEstateAssetDetail,
   RealEstatePropertyTransaction,
@@ -116,6 +117,14 @@ export function getRentalIncomeTransactionsForReviewMonth(
       transaction.direction === "credit" &&
       getTransactionReviewMonth(transaction) === reviewMonth
   );
+}
+
+export function getRentalIncomeForMonth(
+  transactions: RealEstatePropertyTransaction[] = [],
+  month = getCurrentMonth()
+): number {
+  return getRentalIncomeTransactionsForReviewMonth(transactions, month)
+    .reduce((total, transaction) => total + transaction.amount, 0);
 }
 
 export function getPropertyReviewMonths(

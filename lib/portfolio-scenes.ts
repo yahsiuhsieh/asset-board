@@ -1,6 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { PROPERTY_PHOTO_BUCKET } from "@/lib/property-photos";
 import type { RealEstateAsset } from "@/types/wealth";
 
 export interface PortfolioScene {
@@ -28,17 +29,23 @@ function readFraming(value: unknown): SceneFraming | null {
   return { aspect, x, y, credit };
 }
 
-export async function getPortfolioScene(property: Pick<RealEstateAsset, "latitude" | "longitude" | "coverPhoto">): Promise<PortfolioScene | null> {
+export async function getPortfolioScene(
+  property: Pick<RealEstateAsset, "latitude" | "longitude" | "coverPhoto">,
+  pendingSignedUrl?: Promise<string | null>
+): Promise<PortfolioScene | null> {
   const cover = property.coverPhoto;
   if (cover && /^[^/]+\/aerial\/[^/]+\.webp$/.test(cover.storagePath)) {
-    if (!cover.signedUrl) return null;
-    const { data } = await createServerSupabaseClient().storage.from("property-photos").info(cover.storagePath);
+    if (!pendingSignedUrl && !cover.signedUrl) return null;
+    const [{ data }, src] = await Promise.all([
+      createServerSupabaseClient().storage.from(PROPERTY_PHOTO_BUCKET).info(cover.storagePath),
+      pendingSignedUrl ?? cover.signedUrl
+    ]);
     const framing = readFraming(data?.metadata);
-    return framing ? { ...framing, src: cover.signedUrl } : null;
+    return framing && src ? { ...framing, src } : null;
   }
 
   // Local design previews can supply a camera view before a cover is published.
-  if (property.latitude == null || property.longitude == null) return null;
+  if (process.env.NODE_ENV === "production" || property.latitude == null || property.longitude == null) return null;
   const location = [property.latitude, property.longitude].map(value => value.toFixed(6)).join(",");
   const base = sceneFileBase(location);
   if (!base) return null;
