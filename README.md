@@ -35,13 +35,13 @@ The unit tests cover monthly review, transaction ownership, financial calculatio
 
 ## Screenshots
 
-These screenshots use sample properties and financial records from the 2026 browser fixtures.
+Property names, addresses and financial records come from the 2026 browser fixtures. The illustrative aerial photos are available under CC0 1.0. [Alfred Twu](https://commons.wikimedia.org/wiki/File:South-Los-Angeles-subdivision-houses-near-Darby-Park-Aerial-view-from-north-August-2014.jpg) · [Nathan Anderson](https://commons.wikimedia.org/wiki/File:Suburban_houses_near_a_forest_%28Unsplash%29.jpg) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
-![Portfolio showing property values, year-to-date cash flow and rent collection](docs/screenshots/real-estate-portfolio.png)
+![Portfolio with an aerial cover, property values, year-to-date cash flow and rent collection](docs/screenshots/real-estate-portfolio.png)
 
-![Property dashboard showing key metrics, monthly net cash flow and the rent review summary](docs/screenshots/property-dashboard.png)
+![Property dashboard with an aerial cover, key metrics, monthly net cash flow and the rent review summary](docs/screenshots/property-dashboard.png)
 
-![Annual report showing cash flow after debt service, property scorecards and CSV export](docs/screenshots/annual-report-preview.png)
+![Annual report showing cash flow after debt service, property scorecards with aerial thumbnails and CSV export](docs/screenshots/annual-report-preview.png)
 
 ## Deployment and maintenance
 
