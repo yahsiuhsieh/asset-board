@@ -33,6 +33,16 @@ node --test scripts/test-*.mjs
 
 The unit tests cover monthly review, transaction ownership, financial calculations, reports and provider controls. Run `npm run verify:workflow` to sign in, close a test month and check its annual CSV. For desktop and mobile checks, see [browser verification](docs/browser-verification.md). For live account setup, see [Plaid bank connections](docs/plaid-production-readiness.md).
 
+## Screenshots
+
+These screenshots use sample properties and financial records from the 2026 browser fixtures.
+
+![Portfolio showing property values, year-to-date cash flow and rent collection](docs/screenshots/real-estate-portfolio.png)
+
+![Property dashboard showing key metrics, monthly net cash flow and the rent review summary](docs/screenshots/property-dashboard.png)
+
+![Annual report showing cash flow after debt service, property scorecards and CSV export](docs/screenshots/annual-report-preview.png)
+
 ## Deployment and maintenance
 
 AssetBoard uses Next.js, Supabase and Vercel. The [operations guide](docs/operations.md) covers migration order, production deployment checks, site access, job schedules and cleanup scripts.
