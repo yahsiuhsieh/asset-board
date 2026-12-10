@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Moon, Sun } from "lucide-react";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import portfolio from "@/components/real-estate/portfolio.module.css";
 import { RealEstatePortfolioNav } from "@/components/real-estate/RealEstatePortfolioNav";
@@ -49,8 +49,20 @@ function applyTheme(theme: Theme) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const isLogin = pathname === "/login";
+  const wasLogin = useRef(isLogin);
 
-  if (pathname === "/login") {
+  useLayoutEffect(() => {
+    const leavingLogin = wasLogin.current && !isLogin;
+    wasLogin.current = isLogin;
+    if (!leavingLogin || window.location.hash) return;
+
+    // Run after Next.js applies its own route focus and scroll behavior.
+    const frame = window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [isLogin]);
+
+  if (isLogin) {
     return <>{children}</>;
   }
 

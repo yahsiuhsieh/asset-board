@@ -2,7 +2,6 @@ import { cookies } from "next/headers";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 
-import { loginToAssetBoard } from "@/app/login/actions";
 import {
   getSafeSiteAuthRedirectPath,
   isSitePasswordConfigured,
@@ -11,6 +10,7 @@ import {
 } from "@/lib/site-auth";
 
 import portfolio from "@/components/real-estate/portfolio.module.css";
+import { LoginForm } from "./LoginForm";
 import styles from "./login.module.css";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +54,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <span>AssetBoard</span>
         </div>
         <h1 id="login-title">Sign in</h1>
-        <form action={loginToAssetBoard}>
+        <LoginForm>
           <input name="next" type="hidden" value={nextPath} />
           <label htmlFor="password">Password</label>
           <input
@@ -72,7 +72,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </p>
           ) : null}
           <button type="submit" disabled={isMissingConfig}>Sign in</button>
-        </form>
+        </LoginForm>
       </section>
     </main>
   );
