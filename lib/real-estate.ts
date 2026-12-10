@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createServerSupabaseClient, readAllRows } from "@/lib/supabase/server";
 import {
+  getE2EPortfolioScene,
   getE2ERealEstateAssetDetail,
   getE2ERealEstateAssets,
   getE2ERealEstateAssetsWithCoverPhoto,
@@ -575,7 +576,7 @@ export async function getPortfolioProperties(
     const annualReportYears = getPortfolioAnnualReportYears(fixtures);
     const annualReportYear = getDefaultPortfolioAnnualReportYear(annualReportYears, requestedYear);
     const years = page === "portfolio" ? [annualReportYear, currentYear] : [annualReportYear];
-    const properties = await Promise.all(fixtures.map(async property => ({
+    const properties = fixtures.map(property => ({
       ...property,
       propertyTransactions: expenseMonth
         ? getExpenseTransactionsForMonth(property.propertyTransactions, expenseMonth)
@@ -583,8 +584,8 @@ export async function getPortfolioProperties(
           years.includes(transaction.postedAt.slice(0, 4)) ||
           years.includes(transaction.rentPeriodMonth?.slice(0, 4) ?? "")
         ),
-      scene: await getPortfolioScene(property)
-    })));
+      scene: getE2EPortfolioScene(property.id)
+    }));
     return { properties, annualReportYear, annualReportYears };
   }
 
@@ -677,7 +678,7 @@ async function loadPropertyDetail(assetId: string, section?: DetailSection, revi
 export async function getPropertyDisplay(assetId: string) {
   if (isAssetBoardE2EFixtureMode()) {
     const property = getE2ERealEstateAssetDetail(assetId);
-    return property ? { property, scene: await getPortfolioScene(property) } : null;
+    return property ? { property, scene: getE2EPortfolioScene(property.id) } : null;
   }
 
   const [row] = await getPropertyRows(assetId);

@@ -1,0 +1,35 @@
+.anchor {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 1;
+  container-type: inline-size;
+  pointer-events: none;
+}
+.label, .dot { position: absolute; left: calc(var(--x) * 100%); }
+.label {
+  bottom: 12px;
+  /* Keep the price inside the photo while the dot stays on the property. */
+  transform: translateX(clamp(calc(4px - var(--x) * 100cqw), -50%, calc((1 - var(--x)) * 100cqw - 100% - 4px)));
+  padding: 6px 12px;
+  border: 1px solid #e1eeff;
+  border-radius: 12px;
+  background: #245d9a;
+  color: white;
+  box-shadow: 0 3px 13px #0e121c62;
+  font-size: 14px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #285e9f;
+  box-shadow: 0 0 0 3px #24395059;
+}
+:global(.dark) .label { background: #b8daff; color: #153654; }
+@media (max-width: 720px) {
+  .label { padding: 2px 7px; font-size: 11px; line-height: 1.3; }
+}

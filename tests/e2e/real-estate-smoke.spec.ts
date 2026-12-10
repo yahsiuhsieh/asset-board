@@ -70,7 +70,7 @@ test.describe("real estate browser smoke", () => {
     await expectNoHorizontalOverflow(page);
     await page
       .getByTestId("property-detail-link-e2e-cedar-park-duplex")
-      .click({ force: true });
+      .click();
 
     await expect(page).toHaveURL(/\/real-estate\/e2e-cedar-park-duplex/);
     await expect(page.getByTestId("property-detail-page")).toBeVisible();
@@ -271,10 +271,10 @@ test.describe("real estate browser smoke", () => {
     if (isMobile) {
       await expect(summary).toHaveCSS("position", "static");
       const cash = await page.getByRole("heading", { name: "Monthly net cash flow", exact: true }).boundingBox();
-      const capital = await page.getByRole("heading", { name: "Value, Mortgage & Equity" }).boundingBox();
+      const capital = await page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Value, Mortgage & Equity" }) }).boundingBox();
       const card = await summary.boundingBox();
-      expect(cash!.y).toBeLessThan(card!.y);
-      expect(capital!.y).toBeGreaterThan(card!.y + card!.height);
+      expect(cash!.y).toBeLessThan(capital!.y);
+      expect(card!.y).toBeGreaterThan(capital!.y + capital!.height);
       return;
     }
 
@@ -313,6 +313,11 @@ test.describe("real estate browser smoke", () => {
       const sidebar = page.getByRole(label === "Month close" ? "complementary" : "region", { name: label, exact: true });
       await expect(sidebar).toHaveCSS("position", "sticky");
       await expect(sidebar).toHaveCSS("top", "16px");
+      const valueChart = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Value, Mortgage & Equity" }) });
+      if (label === "Monthly review summary") {
+        const chart = (await valueChart.boundingBox())!;
+        expect((await sidebar.boundingBox())!.x).toBeGreaterThan(chart.x + chart.width);
+      }
       if (label === "Month close") {
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         const gaps = await sidebar.evaluate(card => {
@@ -333,6 +338,10 @@ test.describe("real estate browser smoke", () => {
       await expect(sidebar).toHaveCSS("position", "sticky");
       await page.setViewportSize({ width: 780, height: 800 });
       await expect(sidebar).toHaveCSS("position", "static");
+      if (label === "Monthly review summary") {
+        const chart = (await valueChart.boundingBox())!;
+        expect((await sidebar.boundingBox())!.y).toBeGreaterThan(chart.y + chart.height);
+      }
       await expectNoHorizontalOverflow(page);
     }
   });
@@ -422,10 +431,11 @@ test.describe("real estate browser smoke", () => {
       const right = await performance.boundingBox();
       if (!left || !right) throw new Error("The portfolio cards must be visible.");
       if (width > 950) {
+        expect(right.x).toBeGreaterThan(left.x + left.width);
         expect(right.y).toBeCloseTo(left.y, 0);
         expect(right.height).toBeCloseTo(left.height, 0);
       } else {
-        expect(right.y).toBeGreaterThan(left.y + left.height);
+        expect(left.y).toBeGreaterThan(right.y + right.height);
         for (const card of [properties, performance]) {
           const [actual, intrinsic] = await card.evaluate((element) => {
             const height = element.getBoundingClientRect().height;
@@ -440,28 +450,67 @@ test.describe("real estate browser smoke", () => {
     }
   });
 
-  test("property rows select from a metric or empty space", async ({ page }) => {
-    await page.goto("/real-estate");
-    const cards = page.locator("article[data-selected]");
-    const second = cards.nth(1);
-    const metric = second.getByText("YTD Cash Flow", { exact: true }).locator("..");
+  test("property rows preview on hover and open from a metric or from empty space", async ({ page, isMobile }) => {
+    await page.goto("/real-estate?annualReportYear=2025");
+    const townhome = page.getByTestId("property-card-e2e-round-rock-townhome");
+    const initialColor = await townhome.evaluate(row => getComputedStyle(row).backgroundColor);
+    if (!isMobile) {
+      const rowTop = await townhome.evaluate(row => row.getBoundingClientRect().top + scrollY);
+      await townhome.hover();
+      await expect(townhome).toHaveCSS("background-color", "rgb(228, 238, 251)");
+      expect(await townhome.evaluate(row => row.getBoundingClientRect().top + scrollY)).toBeCloseTo(rowTop, 0);
+      const location = page.getByText("Round Rock Townhome · Round Rock, TX");
+      await expect(location).toBeVisible();
+      await page.getByRole("heading", { name: "Properties", exact: true }).hover();
+      await expect(townhome).toHaveCSS("background-color", initialColor);
+      await expect(location).toBeVisible();
+    }
+    const metric = townhome.getByText("YTD Cash Flow", { exact: true }).locator("..");
     await metric.scrollIntoViewIfNeeded();
-    const bounds = await metric.boundingBox();
-    if (!bounds) throw new Error("The cash flow cell has no bounds.");
-    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    await expect(second).toHaveAttribute("data-selected", "true");
+    const bounds = (await metric.boundingBox())!;
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    if (isMobile) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    await expect(page).toHaveURL(/round-rock-townhome\?annualReportYear=2025$/);
+    await expect(page.getByRole("img", { name: /Aerial view/ })).toHaveCount(0);
 
-    const first = cards.first();
-    await first.click({ position: { x: 2, y: 4 } });
-    await expect(first).toHaveAttribute("data-selected", "true");
+    await page.goBack();
+    await page.getByTestId("property-card-e2e-cedar-park-duplex").click({ position: { x: 3, y: 4 } });
+    await expect(page).toHaveURL(/cedar-park-duplex\?annualReportYear=2025$/);
   });
 
-  test("portfolio selection, property form and theme work with a keyboard", async ({ page }) => {
+  test("aerial price matches current value for both report years", async ({ page }) => {
+    for (const year of ["2026", "2025"]) {
+      await page.goto("/real-estate/e2e-cedar-park-duplex?annualReportYear=" + year + "&performanceYear=" + year);
+      const aerial = page.getByRole("img", { name: "Aerial view of Cedar Park Duplex" });
+      await expect(aerial).toBeVisible();
+      const currentValue = await page.getByRole("region", { name: "Property metrics" })
+        .getByText("Current Value", { exact: true }).locator("..").locator("strong").innerText();
+      const hero = page.locator("section").filter({ has: aerial });
+      const label = hero.getByText(currentValue, { exact: true });
+      await expect(label).toBeVisible();
+      const tag = (await label.boundingBox())!;
+      const image = (await aerial.boundingBox())!;
+      const name = (await hero.getByRole("heading").boundingBox())!;
+      // The fixture parcel is at 63% x and 40% y in the focal-point crop.
+      expect(tag.x + tag.width / 2).toBeCloseTo(image.x + image.width * 0.63, 0);
+      expect(tag.y + tag.height + 12).toBeCloseTo(image.y + image.height * 0.4, 0);
+      expect(tag.y).toBeGreaterThanOrEqual(image.y);
+      expect(tag.y + tag.height <= name.y || tag.x >= name.x + name.width).toBeTruthy();
+    }
+  });
+
+  test("property navigation, property form and theme work with a keyboard", async ({ page }) => {
     await page.goto("/real-estate?annualReportYear=2026");
-    const townhome = page.getByRole("button", { name: "Select Round Rock Townhome" });
-    await townhome.press("Enter");
-    await expect(townhome).toHaveAttribute("aria-pressed", "true");
+    const townhome = page.getByRole("link", { name: "View Round Rock Townhome details" });
+    await page.getByRole("link", { name: "View Cedar Park Duplex details" }).press("Tab");
+    await expect(townhome).toBeFocused();
     await expect(page.getByText("Round Rock Townhome · Round Rock, TX")).toBeVisible();
+    await expect(page.getByTestId("property-card-e2e-round-rock-townhome")).toHaveCSS("background-color", "rgb(228, 238, 251)");
+    await townhome.press("Enter");
+    await expect(page).toHaveURL(/round-rock-townhome\?annualReportYear=2026$/);
+    await page.goBack();
     const add = page.getByRole("button", { name: "Add property", exact: true });
     await add.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Add property" });

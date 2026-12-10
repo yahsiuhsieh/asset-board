@@ -6,6 +6,7 @@ import { ChevronRight, House, MapPin } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import type { PortfolioScene } from "@/lib/portfolio-scenes";
 import type { RealEstateRentalStatus } from "@/types/wealth";
+import { PropertyValueMarker } from "./PropertyValueMarker";
 import { FinancialMetricLabel } from "./FinancialMetricLabel";
 import { AddPropertyDialog } from "./AddPropertyDialog";
 import { PortfolioYearSelect } from "./PortfolioYearSelect";
@@ -65,9 +66,7 @@ function Scene({ property }: { property?: PropertyRow }) {
   return <div className={s.scene} aria-hidden="true">
     {src ? <div className={scene ? s.camera : s.cover} style={scene ? { "--aspect": scene.aspect } as CSSProperties : undefined}>
       <Image src={src} alt="" fill unoptimized sizes="100vw" className={s.photo} />
-      {scene && property && <span className={s.marker} style={{ left: percent.format(scene.x), top: percent.format(scene.y) }}>
-        {usd.format(property.value)}
-      </span>}
+      {scene && property && <PropertyValueMarker scene={scene} value={property.value} />}
     </div> : <House className={s.emptyScene} strokeWidth={0.8} />}
   </div>;
 }
@@ -93,7 +92,7 @@ export function PortfolioWorkspace({ properties, totals, year, years }: {
   const selected = properties.find(property => property.id === selection.current) ?? properties[0];
   const previous = properties.find(property => property.id === selection.previous);
 
-  function select(id: string) {
+  function preview(id: string) {
     setSelection(state => state.current === id ? state : { current: id, previous: state.current ?? "" });
   }
 
@@ -106,7 +105,7 @@ export function PortfolioWorkspace({ properties, totals, year, years }: {
           {[selected.name, locality || selected.address].filter(Boolean).join(" · ")}
         </p>}
       </div>
-      <div className={s.viewport} style={{ aspectRatio: selected?.scene?.aspect ?? 3.25 }}>
+      <div className={s.viewport} style={{ aspectRatio: properties[0]?.scene?.aspect ?? 3.25 }}>
         {previous && <Scene key={previous.id} property={previous} />}
         <Scene key={selected?.id} property={selected} />
         {selected?.scene && <small className={s.credit}>{selected.scene.credit}</small>}
@@ -114,29 +113,7 @@ export function PortfolioWorkspace({ properties, totals, year, years }: {
       <Summary totals={totals} count={properties.length} />
     </section>
     <div className={s.bodyGrid}>
-      <section className={s.panel}>
-        <div className={s.panelHeading}>
-          <div className={s.sectionTitle}><h2>Properties</h2><span className={s.count}>{properties.length}</span></div>
-          <PortfolioYearSelect year={year} years={years} />
-        </div>
-        {properties.length === 0 ? <p>No properties yet.</p> : <>
-          <div className={s.columns} aria-hidden="true"><span>Property</span><span>Current value</span><span>YTD cash flow</span><span>Expense ratio<br/>of rent collected</span><span>Cap rate</span><span /></div>
-          {properties.map(p => <article className={s.property} data-selected={p.id === selected?.id} data-testid={`property-card-${p.id}`} key={p.id}>
-            <div className={s.propertyGrid}>
-              <button type="button" aria-label={`Select ${p.name}`} aria-pressed={p.id === selected?.id} onClick={() => select(p.id)} className={s.propertyName}>
-                <span className={s.houseIcon}><House size={18} /></span><span><strong>{p.name}</strong><small>{p.rentalStatus === "vacant" ? "Vacant" : "Rented"}</small></span>
-              </button>
-              <div className={s.cell}><small>Current Value</small>{usd.format(p.value)}</div>
-              <div className={s.cell}><small>YTD Cash Flow</small><Cash amount={p.flow} /></div>
-              <div className={s.cell}><small>Expense ratio of rent collected</small><Rate value={p.expenseRatio} label={p.name + " expense ratio"} reason="Requires rent collected during the selected report period."/></div>
-              <div className={s.cell}><small>Cap Rate</small><Rate value={p.capRate} label={p.name + " cap rate"} reason="Requires a property valuation."/></div>
-              <Link className={s.detailLink} aria-label={`View ${p.name} details`} href={{ pathname: `/real-estate/${p.id}`, query: { annualReportYear: year } }} data-testid={`property-detail-link-${p.id}`}><ChevronRight size={17} /></Link>
-            </div>
-          </article>)}
-        </>}
-        <AddPropertyDialog />
-      </section>
-      <section className={s.panel}>
+      <section className={`${s.panel} ${s.performancePanel}`}>
         <h2>Portfolio performance</h2>
         <p className={s.valueLabel}>Rent collected this month</p>
         <div className={s.rent}>{usd.format(totals.rentCollected)} <span>of {usd.format(totals.monthlyRent)} monthly rent</span></div>
@@ -146,6 +123,29 @@ export function PortfolioWorkspace({ properties, totals, year, years }: {
           <div className={s.rule}><dt>Estimated monthly NOI<small className={s.noiBasis}>Target rent less recorded operating expenses</small></dt><dd><Cash amount={totals.monthlyNOI} /></dd></div>
           <div><dt>Portfolio cap rate</dt><dd><Rate value={totals.portfolioCapRate} label="Portfolio cap rate" reason="Requires a valuation for each property."/></dd></div>
         </dl>
+      </section>
+      <section className={s.panel}>
+        <div className={s.panelHeading}>
+          <div className={s.sectionTitle}><h2>Properties</h2><span className={s.count}>{properties.length}</span></div>
+          <PortfolioYearSelect year={year} years={years} />
+        </div>
+        {properties.length === 0 ? <p>No properties yet.</p> : <>
+          <div className={s.columns} aria-hidden="true"><span>Property</span><span>Current value</span><span>YTD cash flow</span><span>Expense ratio<br/>of rent collected</span><span>Cap rate</span><span /></div>
+          {properties.map(p => <article className={s.property} data-testid={`property-card-${p.id}`} key={p.id}
+            onPointerEnter={event => { if (event.pointerType === "mouse") preview(p.id); }} onFocus={() => preview(p.id)}>
+            <div className={s.propertyGrid}>
+              <Link className={s.propertyName} aria-label={`View ${p.name} details`} href={{ pathname: `/real-estate/${p.id}`, query: { annualReportYear: year } }} data-testid={`property-detail-link-${p.id}`}>
+                <span className={s.houseIcon}><House size={18} /></span><span><strong>{p.name}</strong><small>{p.rentalStatus === "vacant" ? "Vacant" : "Rented"}</small></span>
+              </Link>
+              <div className={s.cell}><small>Current Value</small>{usd.format(p.value)}</div>
+              <div className={s.cell}><small>YTD Cash Flow</small><Cash amount={p.flow} /></div>
+              <div className={s.cell}><small>Expense ratio of rent collected</small><Rate value={p.expenseRatio} label={p.name + " expense ratio"} reason="Requires rent collected during the selected report period."/></div>
+              <div className={s.cell}><small>Cap Rate</small><Rate value={p.capRate} label={p.name + " cap rate"} reason="Requires a property valuation."/></div>
+              <span className={s.chevron} aria-hidden="true"><ChevronRight size={17} /></span>
+            </div>
+          </article>)}
+        </>}
+        <AddPropertyDialog />
       </section>
     </div>
   </div>;

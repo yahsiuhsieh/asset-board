@@ -1,3 +1,4 @@
+import type { PortfolioScene } from "@/lib/portfolio-scenes";
 import type {
   Asset,
   RealEstateAsset,
@@ -21,6 +22,13 @@ export function isAssetBoardE2EFixtureMode(): boolean {
   }
 
   return isEnabled;
+}
+
+export function getE2EPortfolioScene(assetId: string): PortfolioScene | null {
+  if (assetId !== "e2e-cedar-park-duplex") return null;
+  // A synthetic parcel image keeps browser checks independent of map services.
+  const image = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="200"><rect width="640" height="200" fill="#adc1a9"/><path d="M0 160L640 80" stroke="#ddd8ce" stroke-width="22"/><rect x="375" y="63" width="56" height="34" fill="#776e65"/></svg>';
+  return { src: "data:image/svg+xml," + encodeURIComponent(image), aspect: 3.2, x: 0.63, y: 0.4, credit: "Fixture imagery" };
 }
 
 function makeMonthlyReviews(assetId: string, startMonth = 1) {

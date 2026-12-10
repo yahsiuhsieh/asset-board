@@ -70,6 +70,7 @@ export function PropertyPerformance({ property, annualReportYear, annualReportYe
         </div>
         <div className={s.deck}>
           <MonthlyCashFlowChart key={property.id + year} year={year} points={cashFlow.filter(p => p.date.startsWith(year + "-"))}/>
+          <div className={s.capital}><PropertyValueEquityChart key={year} year={year} points={history.filter(p => p.date.startsWith(year + "-"))}/></div>
           <MonthlyReviewSidebar as="section" label="Monthly review summary" className={s.review}>
             <div className={s.spread}><strong>Monthly review</strong><small>{monthLabel}</small></div>
             <p>Rent collected</p><div className={s.collection}>{formatCurrency(review.rentCollected)} <small>of {formatCurrency(review.targetRent)}</small></div>
@@ -77,7 +78,6 @@ export function PropertyPerformance({ property, annualReportYear, annualReportYe
             <Link className={s.reviewLink} href={{ pathname: `/real-estate/${property.id}/monthly-review`, query: { reviewMonth: month, annualReportYear, performanceYear: year } }}>Open monthly review <ArrowRight size={15}/></Link>
             <PropertyAnnualReportIssues performanceYear={year} annualReportYear={annualReportYear} annualReportYears={annualReportYears} qualityResult={getPropertyAnnualQualityResult(property, annualReportYear)}/>
           </MonthlyReviewSidebar>
-          <div className={s.capital}><PropertyValueEquityChart key={year} year={year} points={history.filter(p => p.date.startsWith(year + "-"))}/></div>
         </div>
       </section>
       </div>;
