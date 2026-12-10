@@ -1,8 +1,23 @@
 # Browser verification
 
-Use local fixture mode to check the portfolio, property dashboard and annual export with predictable financial data. Page reads use fixture properties. Form submissions can still reach server actions and the configured database. Use an isolated development database for write tests.
+The automated checks use synthetic properties and bank records.
+
+## Verify the monthly workflow
+
+Run `npm run verify:workflow`. Playwright signs in through the site login form with a test password. It starts a local app on port 3102 and an in-memory test store on port 3103. Both ports must be free. The run uses the app’s server actions, review rules and CSV export. The test store supplies synthetic bank records and receives the ledger writes. It discards its data when Playwright stops the services.
+
+The test uses **Workflow Duplex** for December 2025. It finds the rent, classifies the utility bill, closes December and reloads the page. It compares the 2025 CSV summaries and transaction rows with the expected dates and amounts. The downloaded file stays in the workflow folder under `test-results/`.
+
+| Item | Expected result |
+|---|---|
+| Rent received on December 5 | $2,400.00 |
+| Utilities paid on December 16 | $142.18 |
+| NOI and cash flow after debt service | $2,257.82 |
+| February 2026 utility bill | Excluded from the 2025 report |
 
 ## Manual fixture check
+
+Manual fixture mode supplies sample data for page reads. Form submissions use the configured database. Use an isolated development database for manual write tests.
 
 1. Follow the [local fixture setup](../README.md#run-locally-with-fixture-data) and sign in with the local site password.
 2. Open `/real-estate?annualReportYear=2026`. Check the $980,000 portfolio value, report controls and property cards.
@@ -17,15 +32,16 @@ Fixture properties have empty map coordinates and photo URLs. Keep the Mapbox to
 
 The [Playwright configuration](../playwright.config.ts) runs the [smoke tests](../tests/e2e/real-estate-smoke.spec.ts) on desktop Chromium and an emulated Pixel 5. The tests check portfolio-to-property navigation, the annual CSV download, header navigation and the rules page.
 
-**Current login limitation.** The smoke suite opens protected pages in a new browser context. It has no login step or saved session. With the site password gate active, the suite redirects to login before the protected-page assertions. Manual verification requires a separate signed-in session.
+Each test worker signs in once and keeps its session in memory. Each test receives a fresh browser context with that session.
 
-Install the project dependencies with `npm ci`. If the Chromium binary is missing, run `npx playwright install chromium` using the installed Playwright package. This downloads a browser to Playwright's shared cache.
+Install project dependencies with `npm ci`. If Chromium is missing, run `npx playwright install chromium`. Playwright downloads Chromium to its shared browser cache.
 
 | Command | Effect |
-| --- | --- |
-| `npm run test:e2e` | Starts a fixture development server on port 3100 and runs both projects. The port must be free. |
-| `npm run test:e2e:headed` | Runs with a visible browser. |
-| `npm run test:e2e:ui` | Opens the Playwright test UI. |
-| `npm run verify:browser` | Runs lint, a production build and the smoke suite in sequence. |
+|---|---|
+| `npm run verify:workflow` | Runs the isolated month-to-CSV test. |
+| `npm run test:e2e` | Starts the read-only fixture app on port 3100 and runs both browser projects. |
+| `npm run test:e2e:headed` | Shows the browser during the smoke tests. |
+| `npm run test:e2e:ui` | Opens the smoke tests in the Playwright UI. |
+| `npm run verify:browser` | Runs lint, the desktop and mobile smoke tests, the month-to-CSV test and a production build. |
 
-To use an existing local fixture server, set `PLAYWRIGHT_BASE_URL` to its origin when running the tests. In that mode Playwright leaves server configuration to the operator. Configure the server with fixture mode, mock bank and valuation providers, an empty Mapbox token and the local site password. The same login limitation applies.
+For smoke tests against an existing local fixture server, set `PLAYWRIGHT_BASE_URL` to its loopback origin and `ASSETBOARD_TEST_PASSWORD` to its test password. Start that server with fixture reads, mock providers and isolated database credentials. The month-to-CSV test always starts its own services.

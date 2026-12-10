@@ -31,7 +31,7 @@ npm run build
 node --test scripts/test-*.mjs
 ```
 
-The unit tests cover monthly review, transaction ownership, financial calculations, reports and provider controls. For desktop and mobile checks, see [browser verification](docs/browser-verification.md). For live account setup, see [Plaid bank connections](docs/plaid-production-readiness.md).
+The unit tests cover monthly review, transaction ownership, financial calculations, reports and provider controls. Run `npm run verify:workflow` to sign in, close a test month and check its annual CSV. For desktop and mobile checks, see [browser verification](docs/browser-verification.md). For live account setup, see [Plaid bank connections](docs/plaid-production-readiness.md).
 
 ## Screenshots
 

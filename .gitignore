@@ -18,3 +18,5 @@ tmp/*cleanup-*.json
 playwright-report
 test-results
 /private/portfolio-scenes/
+
+.next-workflow

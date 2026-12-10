@@ -23,7 +23,8 @@
     "test:real-estate-rules": "node --test scripts/test-real-estate-transaction-rules.mjs",
     "test:real-estate-semiannual-report": "node --test scripts/test-real-estate-semiannual-report-email.mjs",
     "test:real-estate-statement": "node --test scripts/test-real-estate-annual-statement.mjs",
-    "verify:browser": "npm run lint && npm run build && npm run test:e2e"
+    "verify:workflow": "playwright test --config=playwright.workflow.config.ts",
+    "verify:browser": "npm run lint && npm run test:e2e && npm run verify:workflow && npm run build"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

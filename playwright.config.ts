@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { isolatedEnvironment } from "./tests/support/local-environment";
+
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3100";
 const shouldStartWebServer = !process.env.PLAYWRIGHT_BASE_URL;
 
@@ -23,9 +25,7 @@ export default defineConfig({
     ? {
         command: "npm run dev -- --hostname 127.0.0.1 --port 3100",
         env: {
-          BANK_TRANSACTION_PROVIDER: "mock",
-          NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN: "",
-          PROPERTY_VALUATION_PROVIDER: "mock",
+          ...isolatedEnvironment,
           ASSETBOARD_E2E_FIXTURES: "1"
         },
         reuseExistingServer: false,

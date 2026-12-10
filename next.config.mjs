@@ -22,6 +22,6 @@ const nextConfig = {
 export default function config(phase) {
   if (phase !== PHASE_DEVELOPMENT_SERVER) return nextConfig;
   // Builds and fixture tests may run while the local portfolio is open.
-  const distDir = process.env.ASSETBOARD_E2E_FIXTURES === "1" ? ".next-fixture" : ".next-dev";
+  const distDir = process.env.ASSETBOARD_WORKFLOW_TEST === "1" ? ".next-workflow" : process.env.ASSETBOARD_E2E_FIXTURES === "1" ? ".next-fixture" : ".next-dev";
   return { ...nextConfig, distDir };
 }

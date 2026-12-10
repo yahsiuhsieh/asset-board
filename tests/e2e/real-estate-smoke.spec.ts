@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, test, type Page } from "@playwright/test";
+import { test } from "../support/authenticated-test";
+import { expect, type Page } from "@playwright/test";
 
 async function expectNoHorizontalOverflow(page: Page) {
   const result = await page.evaluate(() => {
