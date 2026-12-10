@@ -187,3 +187,11 @@ test("total return since purchase is unavailable without purchase date", () => {
   );
   assert.equal(helpers.calculateTotalReturnSincePurchase(targetProperty, today), null);
 });
+
+test("cap and expense rates distinguish missing denominators from zero returns", () => {
+  assert.equal(helpers.calculateCapRate(property({ currentMarketValue: 0 })), null);
+  assert.equal(helpers.calculateCapRate(property({ monthlyRent: 0 })), 0);
+  assert.equal(helpers.calculateCapRate(property()), 30000 / 550000);
+  assert.equal(helpers.calculateExpenseRatio(property({ monthlyRent: 0 })), null);
+  assert.equal(helpers.calculateExpenseRatio(property()), 0);
+});

@@ -28,7 +28,7 @@ function SubmitButton() {
   );
 }
 
-export function PropertyLocationForm({ property }: { property: RealEstateAsset }) {
+export function PropertyLocationForm({ property }: { property: Pick<RealEstateAsset, "id" | "latitude" | "longitude" | "mapZoom"> }) {
   const [state, formAction] = useActionState(
     updatePropertyLocation.bind(null, property.id),
     initialState

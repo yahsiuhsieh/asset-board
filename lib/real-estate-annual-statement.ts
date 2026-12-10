@@ -87,7 +87,7 @@ const portfolioAnnualStatementCsvHeaders = [
   "cash invested",
   "cash-on-cash return",
   "expense ratio",
-  "blocking issue count",
+  "exception count",
   "warning issue count"
 ] as const;
 
@@ -117,7 +117,7 @@ function getTransactionYear(transaction: RealEstatePropertyTransaction): string 
 }
 
 export function getAnnualStatementMonthCount(
-  property: RealEstateAssetDetail,
+  property: Pick<RealEstateAssetDetail, "purchasedAt">,
   year: string,
   today = new Date(),
   throughMonth?: string | null
@@ -169,7 +169,7 @@ export function getAnnualStatementMonthCount(
 }
 
 function getAnnualTransactions(
-  property: RealEstateAssetDetail,
+  property: Pick<RealEstateAssetDetail, "propertyTransactions">,
   year: string,
   throughMonth?: string | null
 ): RealEstatePropertyTransaction[] {
@@ -223,7 +223,11 @@ function getCashOnCashReturn(
 }
 
 export function getPortfolioAnnualStatement(
-  properties: RealEstateAssetDetail[],
+  properties: Pick<
+    RealEstateAssetDetail,
+    "id" | "name" | "address" | "rentalStatus" | "purchasedAt" |
+    "cashInvested" | "monthlyMortgage" | "propertyTransactions"
+  >[],
   year: string,
   qualityResults: AnnualStatementQualityCounts[] = [],
   today = new Date(),

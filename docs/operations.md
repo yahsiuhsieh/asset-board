@@ -58,7 +58,7 @@ Use [the environment example](../.env.example) for local setup. Store production
 | `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | Browser map token. Leave it empty for fixture verification. |
 | `ASSETBOARD_E2E_FIXTURES` | Set to `1` for local fixture reads. Production rejects fixture mode. |
 
-Mock provider settings control external calls. With fixture mode off, the app still uses the configured Supabase database. A local valuation sync can save a mock valuation there. Use an isolated development database for write workflows. The site password grants shared access and does not identify individual editors.
+Mock provider settings control external calls. Valuation sync is disabled in mock and fixture modes. Only live provider estimates can be saved through valuation sync. With fixture mode off, the app uses the configured Supabase database. Use an isolated development database for write workflows. The site password grants shared access and does not identify individual editors.
 
 ## Scheduled jobs
 

@@ -36,17 +36,17 @@ export function calculateAnnualNOI(property: RealEstateAsset): number {
   ) * 12;
 }
 
-export function calculateCapRate(property: RealEstateAsset): number {
-  if (property.currentMarketValue <= 0) {
-    return 0;
+export function calculateCapRate(property: RealEstateAsset): number | null {
+  if (!(property.currentMarketValue > 0)) {
+    return null;
   }
 
   return calculateAnnualNOI(property) / property.currentMarketValue;
 }
 
-export function calculateExpenseRatio(property: RealEstateAsset): number {
-  if (property.monthlyRent <= 0) {
-    return 0;
+export function calculateExpenseRatio(property: RealEstateAsset): number | null {
+  if (!(property.monthlyRent > 0)) {
+    return null;
   }
 
   return getYtdAverageMonthlyOperatingExpenses(property) / property.monthlyRent;
@@ -175,6 +175,13 @@ export function calculateTotalReturnSincePurchase(
   return totalReturnAmount / property.cashInvested;
 }
 
+export function assetMarketValue(asset: Asset): number {
+  return asset.type === "real-estate" ? asset.currentMarketValue : asset.value;
+}
+
 export function calculateTotalNetWorth(assets: Asset[]): number {
-  return assets.reduce((total, asset) => total + asset.value, 0);
+  return assets.reduce((total, asset) => {
+    if (asset.type === "real-estate") return total + calculatePropertyEquity(asset);
+    return total + asset.value - (asset.type === "car" ? asset.loanBalance ?? 0 : 0);
+  }, 0);
 }

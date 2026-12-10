@@ -6,6 +6,9 @@ import {
   getE2ERealEstateTransactionRules,
   isAssetBoardE2EFixtureMode
 } from "@/lib/e2e-fixtures";
+import { getPortfolioScene, type PortfolioScene } from "@/lib/portfolio-scenes";
+import { getCurrentMonth, getExpenseTransactionsForMonth } from "@/lib/real-estate-expenses";
+import { getMonthRange } from "@/lib/real-estate-data-coverage";
 import { normalizeTransactionNote } from "@/lib/real-estate-transaction-notes";
 import type {
   RealEstateAsset,
@@ -162,7 +165,7 @@ async function mapCoverPhoto(
   };
 }
 
-async function mapRealEstateProperty(row: RealEstatePropertyRow): Promise<RealEstateAsset> {
+function mapPropertyFields(row: RealEstatePropertyRow, coverPhoto: RealEstateCoverPhoto | null): RealEstateAsset {
   const asset = getRelatedAsset(row);
 
   return {
@@ -172,7 +175,7 @@ async function mapRealEstateProperty(row: RealEstatePropertyRow): Promise<RealEs
     value: toNumber(asset.value),
     address: row.address,
     rentalStatus: row.rental_status,
-    coverPhoto: await mapCoverPhoto(row.cover_photo_storage_path),
+    coverPhoto,
     latitude: toOptionalNumber(row.latitude),
     longitude: toOptionalNumber(row.longitude),
     mapZoom: row.map_zoom ?? 12,
@@ -191,6 +194,19 @@ async function mapRealEstateProperty(row: RealEstatePropertyRow): Promise<RealEs
     totalDepreciation: toNumber(row.total_depreciation),
     rentMatchTolerance: toNumber(row.rent_match_tolerance)
   };
+}
+
+async function mapRealEstateProperty(row: RealEstatePropertyRow) {
+  return mapPropertyFields(row, await mapCoverPhoto(row.cover_photo_storage_path));
+}
+
+async function mapPropertyWithScene(row: RealEstatePropertyRow) {
+  const scene = await getPortfolioScene({
+    latitude: toOptionalNumber(row.latitude),
+    longitude: toOptionalNumber(row.longitude)
+  });
+  const cover = scene ? null : await mapCoverPhoto(row.cover_photo_storage_path);
+  return { ...mapPropertyFields(row, cover), scene };
 }
 
 function mapBankConnection(row: RealEstateBankConnectionRow): RealEstateBankConnection {
@@ -301,10 +317,10 @@ async function createSignedPhotoUrl(storagePath: string): Promise<string | null>
   return data.signedUrl;
 }
 
-async function getPropertyRows() {
+async function getPropertyRows(assetId?: string) {
   const supabase = createServerSupabaseClient();
 
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_properties")
     .select(
       `
@@ -339,6 +355,7 @@ async function getPropertyRows() {
     )
     .order("created_at", { ascending: true });
 
+  const { data, error } = await (assetId ? query.eq("asset_id", assetId) : query);
   if (error) {
     throw new Error(`Failed to load real estate assets: ${error.message}`);
   }
@@ -346,15 +363,21 @@ async function getPropertyRows() {
   return (data ?? []) as RealEstatePropertyRow[];
 }
 
+// The parent join limits a portfolio-wide read to the same properties as getPropertyRows.
+type PropertyScope = string[] | "portfolio";
+function portfolioJoin(scope: PropertyScope) {
+  return scope === "portfolio" ? ",assets!inner(real_estate_properties!inner())" : "";
+}
+
 async function getBankConnectionRows(
-  assetIds: string[]
+  scope: PropertyScope
 ): Promise<RealEstateBankConnectionRow[]> {
-  if (assetIds.length === 0) {
+  if (scope !== "portfolio" && scope.length === 0) {
     return [];
   }
 
   const supabase = createServerSupabaseClient();
-  const { data, error } = await supabase
+  const query = supabase
     .from("real_estate_bank_connections")
     .select(
       `
@@ -374,12 +397,14 @@ async function getBankConnectionRows(
       last_synced_at,
       raw_transactions_synced_start_date,
       raw_transactions_synced_end_date
+      ${portfolioJoin(scope)}
     `
     )
-    .in("asset_id", assetIds)
     .order("institution_name", { ascending: true })
     .order("account_name", { ascending: true });
 
+  if (scope !== "portfolio") query.in("asset_id", scope);
+  const { data, error } = await query.returns<RealEstateBankConnectionRow[]>();
   if (error) {
     throw new Error(`Failed to load bank connections: ${error.message}`);
   }
@@ -393,6 +418,7 @@ async function getSnapshotRows(assetId: string): Promise<RealEstateMetricSnapsho
     .from("real_estate_metric_snapshots")
     .select("id, asset_id, metric_type, value, recorded_at, source, note", { count: "exact" })
     .eq("asset_id", assetId)
+    .or("metric_type.neq.current_market_value,source.neq.mock")
     .order("recorded_at", { ascending: true })
     .order("metric_type", { ascending: true })
     .order("id");
@@ -402,9 +428,10 @@ async function getSnapshotRows(assetId: string): Promise<RealEstateMetricSnapsho
 }
 
 async function getPropertyTransactionRows(
-  assetIds: string[]
+  scope: PropertyScope,
+  expenseMonth?: string
 ): Promise<RealEstatePropertyTransactionRow[]> {
-  if (assetIds.length === 0) {
+  if (scope !== "portfolio" && scope.length === 0) {
     return [];
   }
 
@@ -431,22 +458,28 @@ async function getPropertyTransactionRows(
       category,
       rent_period_month,
       note
+      ${portfolioJoin(scope)}
     `,
       { count: "exact" }
     )
-    .in("asset_id", assetIds)
     .order("posted_at", { ascending: false })
     .order("created_at", { ascending: false })
     .order("id");
-  const data = await readAllRows(query, "Failed to load property transactions");
+  if (scope !== "portfolio") query.in("asset_id", scope);
+  if (expenseMonth) {
+    const { startDate, endDate } = getMonthRange(expenseMonth);
+    query.eq("classification", "expense").eq("direction", "debit")
+      .gte("posted_at", startDate).lte("posted_at", endDate);
+  }
+  const data = await readAllRows(query.returns<RealEstatePropertyTransactionRow[]>(), "Failed to load property transactions");
 
   return (data ?? []) as RealEstatePropertyTransactionRow[];
 }
 
 async function getMonthlyReviewRows(
-  assetIds: string[]
+  scope: PropertyScope
 ): Promise<RealEstateMonthlyReviewRow[]> {
-  if (assetIds.length === 0) {
+  if (scope !== "portfolio" && scope.length === 0) {
     return [];
   }
 
@@ -460,13 +493,14 @@ async function getMonthlyReviewRows(
       review_month,
       closed_at,
       note
+      ${portfolioJoin(scope)}
     `,
       { count: "exact" }
     )
-    .in("asset_id", assetIds)
     .order("review_month", { ascending: false })
     .order("id");
-  const data = await readAllRows(query, "Failed to load monthly reviews");
+  if (scope !== "portfolio") query.in("asset_id", scope);
+  const data = await readAllRows(query.returns<RealEstateMonthlyReviewRow[]>(), "Failed to load monthly reviews");
 
   return (data ?? []) as RealEstateMonthlyReviewRow[];
 }
@@ -498,24 +532,17 @@ async function getTransactionRuleRows(): Promise<RealEstateTransactionRuleRow[]>
   return (data ?? []) as RealEstateTransactionRuleRow[];
 }
 
-export async function getRealEstateAssets(): Promise<RealEstateAsset[]> {
+export async function getPropertyOptions(): Promise<Array<Pick<RealEstateAsset, "id" | "name" | "address">>> {
   if (isAssetBoardE2EFixtureMode()) {
-    return getE2ERealEstateAssets();
+    return getE2ERealEstateAssets().map(({ id, name, address }) => ({ id, name, address }));
   }
-
-  const rows = await getPropertyRows();
-  const properties = sortPropertiesByName(
-    await Promise.all(rows.map(mapRealEstateProperty))
-  );
-  const assetIds = properties.map((property) => property.id);
-  const transactionRows = await getPropertyTransactionRows(assetIds);
-  const transactions = transactionRows.map(mapPropertyTransaction);
-
-  return properties.map((property) => ({
-    ...property,
-    propertyTransactions: transactions.filter(
-      (transaction) => transaction.assetId === property.id
-    )
+  const { data, error } = await createServerSupabaseClient()
+    .from("real_estate_properties")
+    .select("asset_id, address, asset:assets!inner(name)");
+  if (error) throw new Error(`Failed to load property choices: ${error.message}`);
+  return sortPropertiesByName((data ?? []).map(row => {
+    const asset = Array.isArray(row.asset) ? row.asset[0] : row.asset;
+    return { id: row.asset_id, address: row.address, name: asset.name };
   }));
 }
 
@@ -551,40 +578,93 @@ export async function getRealEstateAssetsWithCoverPhoto(): Promise<RealEstateAss
   }));
 }
 
-export async function getRealEstateAssetDetail(
-  assetId: string
-): Promise<RealEstateAssetDetail | null> {
+export type PortfolioProperty = RealEstateAssetDetail & { scene: PortfolioScene | null };
+
+export async function getPortfolioProperties(
+  page: "overview" | "portfolio" | "report" = "portfolio"
+): Promise<PortfolioProperty[]> {
+  const expenseMonth = page === "overview" ? getCurrentMonth() : undefined;
   if (isAssetBoardE2EFixtureMode()) {
-    return getE2ERealEstateAssetDetail(assetId);
+    return Promise.all(getE2ERealEstateAssetsWithCoverPhoto().map(async property => ({
+      ...property,
+      propertyTransactions: expenseMonth
+        ? getExpenseTransactionsForMonth(property.propertyTransactions, expenseMonth)
+        : property.propertyTransactions,
+      scene: await getPortfolioScene(property)
+    })));
   }
 
-  const rows = await getPropertyRows();
-  const row = rows.find((property) => property.asset_id === assetId);
-
-  if (!row) {
-    return null;
-  }
-
-  const property = await mapRealEstateProperty(row);
-  const [
-    snapshots,
-    bankConnectionRows,
-    transactionRows,
-    monthlyReviewRows
-  ] = await Promise.all([
-    getSnapshotRows(assetId).then((rows) => rows.map(mapSnapshot)),
-    getBankConnectionRows([assetId]),
-    getPropertyTransactionRows([assetId]),
-    getMonthlyReviewRows([assetId])
+  const [properties, transactionRows, reviewRows, connectionRows] = await Promise.all([
+    getPropertyRows().then(rows => Promise.all(rows.map(mapPropertyWithScene))),
+    getPropertyTransactionRows("portfolio", expenseMonth),
+    page === "overview" ? [] : getMonthlyReviewRows("portfolio"),
+    page === "report" ? getBankConnectionRows("portfolio") : []
   ]);
+  const transactions = transactionRows.map(mapPropertyTransaction);
+  const reviews = reviewRows.map(mapMonthlyReview);
+  const connections = connectionRows.map(mapBankConnection);
+  return sortPropertiesByName(properties).map(property => ({
+    ...property,
+    snapshots: [],
+    propertyTransactions: transactions.filter(transaction => transaction.assetId === property.id),
+    monthlyReviews: reviews.filter(review => review.assetId === property.id),
+    bankConnections: connections.filter(connection => connection.assetId === property.id)
+  }));
+}
+
+export async function getPropertySettings(assetId: string) {
+  if (isAssetBoardE2EFixtureMode()) return getE2ERealEstateAssetDetail(assetId);
+  const [row] = await getPropertyRows(assetId);
+  if (!row) return null;
+  const [property, accounts] = await Promise.all([mapRealEstateProperty(row), getBankConnectionRows([assetId])]);
+  return { ...property, bankConnections: accounts.map(mapBankConnection) };
+}
+
+type DetailSection = "performance" | "monthly-review" | "financial-details";
+
+async function loadPropertyDetail(assetId: string, section?: DetailSection) {
+  const includeHistory = section === undefined || section === "performance";
+  const includeReview = section !== "financial-details";
+  if (isAssetBoardE2EFixtureMode()) {
+    const property = getE2ERealEstateAssetDetail(assetId);
+    if (!property) return null;
+    return {
+      ...property,
+      snapshots: includeHistory ? property.snapshots : [],
+      bankConnections: includeReview ? property.bankConnections : [],
+      monthlyReviews: includeReview ? property.monthlyReviews : [],
+      scene: section ? await getPortfolioScene(property) : null
+    };
+  }
+
+  // All queries are scoped to the requested property and can start together.
+  const [property, snapshots, bankConnections, transactions, reviews] = await Promise.all([
+    getPropertyRows(assetId).then(async ([row]) => {
+      if (!row) return null;
+      return section ? mapPropertyWithScene(row) : { ...await mapRealEstateProperty(row), scene: null };
+    }),
+    includeHistory ? getSnapshotRows(assetId) : [],
+    includeReview ? getBankConnectionRows([assetId]) : [],
+    getPropertyTransactionRows([assetId]),
+    includeReview ? getMonthlyReviewRows([assetId]) : []
+  ]);
+  if (!property) return null;
 
   return {
     ...property,
-    bankConnections: bankConnectionRows.map(mapBankConnection),
-    propertyTransactions: transactionRows.map(mapPropertyTransaction),
-    monthlyReviews: monthlyReviewRows.map(mapMonthlyReview),
-    snapshots
+    snapshots: snapshots.map(mapSnapshot),
+    bankConnections: bankConnections.map(mapBankConnection),
+    propertyTransactions: transactions.map(mapPropertyTransaction),
+    monthlyReviews: reviews.map(mapMonthlyReview)
   };
+}
+
+export function getPropertyPageData(assetId: string, section: DetailSection) {
+  return loadPropertyDetail(assetId, section);
+}
+
+export function getRealEstateAssetDetail(assetId: string): Promise<RealEstateAssetDetail | null> {
+  return loadPropertyDetail(assetId);
 }
 
 export async function getRealEstateTransactionRules(): Promise<

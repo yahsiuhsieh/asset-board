@@ -1,57 +1,39 @@
-import Link from "next/link";
-import { Building2, FileText, ListChecks } from "lucide-react";
+"use client";
 
-import { cn } from "@/lib/utils";
+import Link, { useLinkStatus } from "next/link";
+import s from "./portfolio.module.css";
 
-const navItems = [
-  {
-    href: "/real-estate",
-    label: "Portfolio",
-    value: "portfolio",
-    icon: Building2
-  },
-  {
-    href: "/real-estate/annual-report",
-    label: "Reports",
-    value: "annual-report",
-    icon: FileText
-  },
-  {
-    href: "/real-estate/rules",
-    label: "Rules",
-    value: "rules",
-    icon: ListChecks
-  }
+function PendingLinkIndicator() {
+  const { pending } = useLinkStatus();
+  return pending ? <span className={s.pendingLink} role="status" aria-label="Loading"/> : null;
+}
+
+const links = [
+  { href: "/", label: "Overview" },
+  { href: "/real-estate", label: "Portfolio" },
+  { href: "/real-estate/annual-report", label: "Reports" },
+  { href: "/real-estate/rules", label: "Rules" }
 ] as const;
 
-export function RealEstatePortfolioNav({
-  active
-}: {
-  active: (typeof navItems)[number]["value"];
+export function RealEstatePortfolioNav({ pathname, reportYear }: {
+  pathname: string;
+  reportYear?: string | null;
 }) {
-  return (
-    <nav
-      aria-label="Real estate portfolio views"
-      className="flex w-fit max-w-full overflow-hidden rounded-md border border-border bg-card p-1 shadow-sm"
-    >
-      {navItems.map((item) => {
-        const Icon = item.icon;
-        const isActive = item.value === active;
+  // Property details, settings and bank connections are nested under Portfolio.
+  const active = links.find(link => link.href === pathname)?.href ??
+    (pathname.startsWith("/real-estate/") ? "/real-estate" : null);
 
-        return (
-          <Link
-            className={cn(
-              "inline-flex items-center gap-2 rounded px-3 py-2 text-sm font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground",
-              isActive && "bg-secondary text-primary"
-            )}
-            href={item.href}
-            key={item.value}
-          >
-            <Icon className="h-4 w-4" />
-            {item.label}
-          </Link>
-        );
-      })}
+  return (
+    <nav aria-label="Main navigation" className="flex max-w-full gap-1">
+      {links.map(({ href, label }) => (
+        <Link key={href}
+          aria-label={label}
+          className="relative inline-flex items-center px-3 text-sm font-semibold transition-colors hover:bg-secondary"
+          href={href === "/real-estate/annual-report" && reportYear ? { pathname: href, query: { year: reportYear } } : href}
+          aria-current={href === active ? "page" : undefined}>
+          {label}<PendingLinkIndicator/>
+        </Link>
+      ))}
     </nav>
   );
 }

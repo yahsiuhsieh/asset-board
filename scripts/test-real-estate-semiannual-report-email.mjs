@@ -306,7 +306,7 @@ test("open monthly reviews block the report email", async () => {
   assert.equal(result.notification.subject, "Annual Report Needs Review: 2026 H1");
   assert.equal(result.properties[0].status, "needs_review");
   assert.equal(result.properties[0].blockingIssues[0].issue.code, "open_monthly_reviews");
-  assert.match(result.notification.text, /Blocking: Open monthly reviews/);
+  assert.match(result.notification.text, /Exception: Open monthly reviews/);
 });
 
 test("blocking annual quality issues are mapped into property summaries", async () => {

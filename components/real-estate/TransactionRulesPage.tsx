@@ -1,562 +1,205 @@
 "use client";
 
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { ChevronDown, CornerDownRight, House, ListFilter, Pause, Pencil, Play, Plus, Receipt, Shield, Wrench, X, Zap } from "lucide-react";
 import {
-  Fragment,
-  useActionState,
-  useEffect,
-  useState,
-  type FormEvent
-} from "react";
-import { useFormStatus } from "react-dom";
-import { useRouter } from "next/navigation";
-import {
-  CheckCircle2,
-  CircleOff,
-  Pencil,
-  Plus,
-  RotateCcw,
-  X
-} from "lucide-react";
-
-import {
-  createRealEstateTransactionRule,
-  deactivateRealEstateTransactionRule,
-  deleteRealEstateTransactionRule,
-  reactivateRealEstateTransactionRule,
-  updateRealEstateTransactionRule,
-  type RealEstateActionState
+  createRealEstateTransactionRule, deactivateRealEstateTransactionRule,
+  deleteRealEstateTransactionRule, reactivateRealEstateTransactionRule,
+  updateRealEstateTransactionRule
 } from "@/app/actions/real-estate";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { expenseCategoryLabels } from "@/lib/real-estate-expenses";
-import { cn } from "@/lib/utils";
-import type {
-  RealEstateAsset,
-  RealEstateExpenseCategory,
-  RealEstateTransactionRule
-} from "@/types/wealth";
-import { RealEstatePortfolioNav } from "./RealEstatePortfolioNav";
+import type { RealEstateTransactionRule as Rule } from "@/types/wealth";
+import { ChoiceField } from "./PropertySettingsFields";
+import fields from "./settings.module.css";
+import s from "./rules.module.css";
 
-interface TransactionRulesPageProps {
-  properties: RealEstateAsset[];
-  rules: RealEstateTransactionRule[];
-}
+type Property = { id: string; name: string };
+type Filter = "All" | "Active" | "Inactive";
+type RuleModal = { kind: "create" } | { kind: "edit" | "delete"; rule: Rule };
+const categoryOptions = Object.entries(expenseCategoryLabels).map(([value, label]) => ({ value, label }));
+const icons = { taxes: Receipt, insurance: Shield, maintenance: Wrench, hoa: House, utilities: Zap, other: Receipt };
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const idle = { status: "idle" as const, message: "" };
 
-const initialActionState: RealEstateActionState = {
-  status: "idle",
-  message: ""
-};
-
-const categoryOptions: RealEstateExpenseCategory[] = [
-  "taxes",
-  "insurance",
-  "maintenance",
-  "hoa",
-  "utilities",
-  "other"
-];
-
-const currencyFormatter = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
-});
-
-function formatCurrency(value: number): string {
-  return currencyFormatter.format(value);
-}
-
-function CreateRuleButton() {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button disabled={pending} type="submit">
-      <Plus className="h-4 w-4" />
-      {pending ? "Creating" : "Create Rule"}
-    </Button>
-  );
-}
-
-function DisableRuleButton() {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button disabled={pending} size="sm" type="submit" variant="secondary">
-      <CircleOff className="h-4 w-4" />
-      {pending ? "Disabling" : "Disable"}
-    </Button>
-  );
-}
-
-function ReactivateRuleButton() {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button disabled={pending} size="sm" type="submit" variant="secondary">
-      <RotateCcw className="h-4 w-4" />
-      {pending ? "Reactivating" : "Reactivate"}
-    </Button>
-  );
-}
-
-function DeleteRuleIconButton({ ruleName }: { ruleName: string }) {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button
-      aria-label={`Permanently delete rule ${ruleName}`}
-      className="h-7 w-7 px-0 text-muted-foreground hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/35 dark:hover:text-red-300"
-      disabled={pending}
-      title="Permanently delete rule"
-      type="submit"
-      variant="ghost"
-    >
-      <X className="h-4 w-4" />
-    </Button>
-  );
-}
-
-function EditRuleButton({
-  onClick
-}: {
-  onClick: () => void;
+function RuleDialog({ modal, properties, onDismiss, onSaved }: {
+  modal: RuleModal; properties: Property[]; onDismiss: () => void; onSaved: () => void;
 }) {
-  return (
-    <Button onClick={onClick} size="sm" type="button" variant="secondary">
-      <Pencil className="h-4 w-4" />
-      Edit
-    </Button>
-  );
-}
-
-function SaveRuleButton() {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button disabled={pending} size="sm" type="submit">
-      <CheckCircle2 className="h-4 w-4" />
-      {pending ? "Saving" : "Save Rule"}
-    </Button>
-  );
-}
-
-function RuleStatusBadge({ isActive }: { isActive: boolean }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex w-fit items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold",
-        isActive
-          ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-300"
-          : "border-border bg-secondary text-muted-foreground"
-      )}
-    >
-      {isActive ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
-      {isActive ? "Active" : "Inactive"}
-    </span>
-  );
-}
-
-function getRuleAssignedPropertyLabel(
-  rule: RealEstateTransactionRule,
-  propertiesById: Map<string, RealEstateAsset>
-): string {
-  if (!rule.assignedAssetId) {
-    return "Current review property";
-  }
-
-  return propertiesById.get(rule.assignedAssetId)?.name ?? "Property unavailable";
-}
-
-function RuleEditForm({
-  onCancel,
-  properties,
-  rule
-}: {
-  onCancel: () => void;
-  properties: RealEstateAsset[];
-  rule: RealEstateTransactionRule;
-}) {
-  const router = useRouter();
-  const [state, formAction] = useActionState(
-    updateRealEstateTransactionRule,
-    initialActionState
-  );
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
+  const rule = modal.kind === "create" ? null : modal.rule;
+  const deleting = modal.kind === "delete";
+  const title = deleting ? "Delete rule?" : rule ? "Edit rule" : "New rule";
 
   useEffect(() => {
-    if (state.status === "success") {
-      router.refresh();
-      onCancel();
-    }
-  }, [onCancel, router, state.status]);
+    const dialog = ref.current;
+    const opener = document.activeElement;
+    dialog?.showModal();
+    dialog?.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
+    return () => {
+      dialog?.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
 
-  return (
-    <form action={formAction} className="grid gap-4 rounded-md bg-secondary p-4">
-      <input name="ruleId" type="hidden" value={rule.id} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="grid gap-4">
-          <label className="grid gap-2 text-sm font-semibold">
-            Rule Name
-            <input
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-              defaultValue={rule.name}
-              name="name"
-              required
-            />
-          </label>
-          <label className="grid gap-2 text-sm font-semibold">
-            Transaction Name Contains
-            <input
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-              defaultValue={rule.containsText}
-              name="containsText"
-              required
-            />
-          </label>
-          <label className="grid gap-2 text-sm font-semibold">
-            Target Amount
-            <input
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-              defaultValue={rule.targetAmount.toFixed(2)}
-              min="0.01"
-              name="targetAmount"
-              required
-              step="0.01"
-              type="number"
-            />
-          </label>
-        </div>
-        <div className="grid content-start gap-4">
-          <label className="grid gap-2 text-sm font-semibold">
-            Transaction Name
-            <input
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-              defaultValue={rule.setTransactionName ?? ""}
-              name="setTransactionName"
-            />
-          </label>
-          <label className="grid gap-2 text-sm font-semibold">
-            Category
-            <select
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-              defaultValue={rule.category}
-              name="category"
-            >
-              {categoryOptions.map((category) => (
-                <option key={category} value={category}>
-                  {expenseCategoryLabels[category]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-2 text-sm font-semibold">
-            Assigned Property
-            <select
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-              defaultValue={rule.assignedAssetId ?? ""}
-              name="assetId"
-              required
-            >
-              <option disabled value="">
-                Choose property
-              </option>
-              {properties.map((property) => (
-                <option key={property.id} value={property.id}>
-                  {property.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-2 text-sm font-semibold">
-            <input
-              className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
-              defaultChecked={rule.isActive}
-              name="isActive"
-              type="checkbox"
-              value="true"
-            />
-            Active
-          </label>
-        </div>
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    if (!deleting && !data.get("assetId")) {
+      setError("Choose an assigned property.");
+      form.querySelector<HTMLButtonElement>('[aria-label^="Assigned property,"]')?.focus();
+      return;
+    }
+    setError("");
+    startTransition(async () => {
+      try {
+        if (deleting) {
+          await deleteRealEstateTransactionRule(data);
+        } else {
+          const save = rule ? updateRealEstateTransactionRule : createRealEstateTransactionRule;
+          const result = await save(idle, data);
+          if (result.status !== "success") {
+            setError(result.message);
+            return;
+          }
+        }
+        onSaved();
+      } catch {
+        setError("The change could not be confirmed. Check the rule and try again.");
+      }
+    });
+  }
+
+  return <dialog ref={ref} className={s.dialog} aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); if (!pending) onDismiss(); }}>
+    <form onSubmit={submit} aria-busy={pending}>
+      <div className={s.dialogHeader}>
+        <h2 id={titleId}>{title}</h2>
+        <button className={s.iconButton} type="button" aria-label="Close dialog" disabled={pending} onClick={onDismiss}><X size={18}/></button>
       </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
-          <SaveRuleButton />
-          <Button onClick={onCancel} size="sm" type="button" variant="ghost">
-            <X className="h-4 w-4" />
-            Cancel
-          </Button>
-        </div>
-        {state.message ? (
-          <p
-            className={cn(
-              "text-sm font-semibold",
-              state.status === "error" ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"
-            )}
-          >
-            {state.message}
-          </p>
-        ) : null}
-      </div>
+      {rule && <input type="hidden" name="ruleId" value={rule.id}/>}
+      {deleting ? <p className={s.deletePrompt}>Permanently delete “{rule?.name}”? This action cannot be undone.</p> :
+        <fieldset disabled={pending} className={s.inputs}>
+          <label>Rule name<input data-initial-focus name="name" defaultValue={rule?.name} required/></label>
+          <h3><ListFilter/> Match debit</h3>
+          <div className={s.pair}>
+            <label>Description contains<input name="containsText" defaultValue={rule?.containsText} required/></label>
+            <label>Exact amount (USD)<input name="targetAmount" type="number" min="0.01" step="0.01" defaultValue={rule?.targetAmount.toFixed(2)} required/></label>
+          </div>
+          <h3><CornerDownRight/> Classify as</h3>
+          <div className={s.pair + " " + fields.fields}>
+            <ChoiceField name="assetId" label="Assigned property" placeholder="Choose property"
+              initial={rule?.assignedAssetId ?? ""} options={properties.map(p => ({value: p.id, label: p.name}))}/>
+            <ChoiceField name="category" label="Expense category" initial={rule?.category ?? "utilities"} options={categoryOptions}/>
+          </div>
+          <label>Transaction name (optional)<input name="setTransactionName" placeholder="Keep original name" defaultValue={rule?.setTransactionName ?? ""}/></label>
+        </fieldset>}
+      {error && <p className={s.error} role="alert">{error}</p>}
+      <footer className={s.footer}>
+        <button className={s.button} type="button" disabled={pending} onClick={onDismiss} data-initial-focus={deleting || undefined}>Cancel</button>
+        <button className={deleting ? s.destructive : s.primary} type="submit" disabled={pending}>
+          {pending ? (deleting ? "Deleting…" : "Saving…") : deleting ? "Delete rule" : rule ? "Save changes" : "Create rule"}
+        </button>
+      </footer>
     </form>
-  );
+  </dialog>;
 }
 
-export function TransactionRulesPage({
-  properties,
-  rules
-}: TransactionRulesPageProps) {
-  const router = useRouter();
-  const [state, formAction] = useActionState(
-    createRealEstateTransactionRule,
-    initialActionState
-  );
-  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
-  const propertiesById = new Map(properties.map((property) => [property.id, property]));
-
-  useEffect(() => {
-    if (state.status === "success") {
-      router.refresh();
-    }
-  }, [router, state.status]);
-
-  function handleDeleteSubmit(
-    event: FormEvent<HTMLFormElement>,
-    rule: RealEstateTransactionRule
-  ) {
-    if (
-      !window.confirm(
-        `Permanently delete rule "${rule.name}"? This cannot be undone.`
-      )
-    ) {
-      event.preventDefault();
-    }
+function RuleDetails({ rule, property, showModal, onStatusChange }: {
+  rule: Rule; property: string; showModal: (modal: RuleModal) => void; onStatusChange: () => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState("");
+  function toggleStatus() {
+    const data = new FormData();
+    data.set("ruleId", rule.id);
+    setError("");
+    startTransition(async () => {
+      try {
+        const change = rule.isActive ? deactivateRealEstateTransactionRule : reactivateRealEstateTransactionRule;
+        await change(data);
+        onStatusChange();
+      } catch {
+        setError("The status change could not be confirmed. Check the rule and try again.");
+      }
+    });
   }
-
-  return (
-    <div className="grid gap-5" data-testid="transaction-rules-page">
-      <section className="rounded-lg border border-border bg-card p-6 shadow-soft md:p-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">
-          Real Estate
-        </p>
-        <div className="mt-2">
-          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">
-            Transaction rules
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Rules apply to matching debit transactions during sync and monthly review.
-          </p>
-        </div>
+  return <div className={s.details}>
+    <div className={s.flow}>
+      <section>
+        <h3><ListFilter/> Match debit</h3>
+        <dl><div><dt>Description contains</dt><dd><code>{rule.containsText}</code></dd></div>
+          <div><dt>Exact amount</dt><dd>{currency.format(rule.targetAmount)}</dd></div></dl>
       </section>
-
-      <RealEstatePortfolioNav active="rules" />
-
-      <section className="grid gap-5 xl:grid-cols-[minmax(20rem,0.85fr)_minmax(0,1.15fr)]">
-        <Card className="h-fit min-w-0 border-border bg-card">
-          <CardHeader>
-            <CardTitle>Create Rule</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form action={formAction} className="grid gap-4">
-              <label className="grid gap-2 text-sm font-semibold">
-                Rule Name
-                <input
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-                  name="name"
-                  placeholder="Sunstrong utilities"
-                  required
-                />
-              </label>
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="grid content-start gap-4 rounded-md border border-border bg-secondary/70 p-4">
-                  <h3 className="text-sm font-semibold text-foreground">Before</h3>
-                  <label className="grid gap-2 text-sm font-semibold">
-                    Transaction Name Contains
-                    <input
-                      className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-                      name="containsText"
-                      placeholder="SUNSTRONG"
-                      required
-                    />
-                  </label>
-                  <label className="grid gap-2 text-sm font-semibold">
-                    Target Amount
-                    <input
-                      className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-                      min="0.01"
-                      name="targetAmount"
-                      placeholder="82.88"
-                      required
-                      step="0.01"
-                      type="number"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid content-start gap-4 rounded-md border border-border bg-card p-4">
-                  <h3 className="text-sm font-semibold text-foreground">After</h3>
-                  <label className="grid gap-2 text-sm font-semibold">
-                    Transaction Name
-                    <input
-                      className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-                      name="setTransactionName"
-                      placeholder="Sunstrong Utilities"
-                    />
-                  </label>
-                  <label className="grid gap-2 text-sm font-semibold">
-                    Category
-                    <select
-                      className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-                      defaultValue="utilities"
-                      name="category"
-                    >
-                      {categoryOptions.map((category) => (
-                        <option key={category} value={category}>
-                          {expenseCategoryLabels[category]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="grid gap-2 text-sm font-semibold">
-                    Assigned Property
-                    <select
-                      className="h-10 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-ring"
-                      defaultValue=""
-                      name="assetId"
-                      required
-                    >
-                      <option disabled value="">
-                        Choose property
-                      </option>
-                      {properties.map((property) => (
-                        <option key={property.id} value={property.id}>
-                          {property.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </div>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <CreateRuleButton />
-                {state.message ? (
-                  <p
-                    className={cn(
-                      "text-sm font-semibold",
-                      state.status === "error" ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"
-                    )}
-                  >
-                    {state.message}
-                  </p>
-                ) : null}
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0 border-border bg-card">
-          <CardHeader>
-            <CardTitle>Rules</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {rules.length === 0 ? (
-              <div className="flex min-h-[6rem] items-center rounded-md border border-border bg-secondary px-4 text-sm font-semibold text-muted-foreground">
-                No transaction rules yet.
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-md border border-border">
-                <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
-                  <thead className="bg-secondary text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3">Rule</th>
-                      <th className="px-4 py-3">Before</th>
-                      <th className="px-4 py-3">After</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rules.map((rule) => (
-                      <Fragment key={rule.id}>
-                        <tr className="border-t border-border/70">
-                          <td className="px-4 py-3 align-top">
-                            <p className="font-semibold text-foreground">{rule.name}</p>
-                          </td>
-                          <td className="px-4 py-3 align-top">
-                            <p className="break-words font-semibold text-foreground">
-                              Name contains {rule.containsText}
-                            </p>
-                            <p className="mt-1 font-medium tabular-nums text-muted-foreground">
-                              Amount {formatCurrency(rule.targetAmount)}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 align-top">
-                            <p className="break-words font-semibold text-foreground">
-                              {rule.setTransactionName || "Keep original name"}
-                            </p>
-                            <p className="mt-1 font-medium text-muted-foreground">
-                              Category {expenseCategoryLabels[rule.category]}
-                            </p>
-                            <p className="mt-1 font-medium text-muted-foreground">
-                              Assigned to{" "}
-                              {getRuleAssignedPropertyLabel(rule, propertiesById)}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 align-top">
-                            <RuleStatusBadge isActive={rule.isActive} />
-                          </td>
-                          <td className="px-4 py-3 align-top">
-                            <div className="flex flex-col items-end gap-2">
-                              <form
-                                action={deleteRealEstateTransactionRule}
-                                onSubmit={(event) => handleDeleteSubmit(event, rule)}
-                              >
-                                <input name="ruleId" type="hidden" value={rule.id} />
-                                <DeleteRuleIconButton ruleName={rule.name} />
-                              </form>
-                              <div className="flex flex-wrap justify-end gap-2">
-                                <EditRuleButton
-                                  onClick={() =>
-                                    setEditingRuleId((currentRuleId) =>
-                                      currentRuleId === rule.id ? null : rule.id
-                                    )
-                                  }
-                                />
-                                {rule.isActive ? (
-                                  <form action={deactivateRealEstateTransactionRule}>
-                                    <input name="ruleId" type="hidden" value={rule.id} />
-                                    <DisableRuleButton />
-                                  </form>
-                                ) : (
-                                  <form action={reactivateRealEstateTransactionRule}>
-                                    <input name="ruleId" type="hidden" value={rule.id} />
-                                    <ReactivateRuleButton />
-                                  </form>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                        {editingRuleId === rule.id ? (
-                          <tr className="border-t border-border/70">
-                            <td className="px-4 py-4" colSpan={5}>
-                              <RuleEditForm
-                                onCancel={() => setEditingRuleId(null)}
-                                properties={properties}
-                                rule={rule}
-                              />
-                            </td>
-                          </tr>
-                        ) : null}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+      <section>
+        <h3><CornerDownRight/> Classify as</h3>
+        <dl><div><dt>Property</dt><dd>{property}</dd></div>
+          <div><dt>Expense category</dt><dd>{expenseCategoryLabels[rule.category]}</dd></div>
+          <div><dt>Transaction name</dt><dd>{rule.setTransactionName || "Keep original name"}</dd></div></dl>
       </section>
     </div>
-  );
+    <div className={s.actions}>
+      <button className={s.button} disabled={pending} onClick={() => showModal({kind:"edit", rule})}><Pencil/> Edit rule</button>
+      <button className={s.quiet} disabled={pending} onClick={toggleStatus}>{rule.isActive ? <Pause/> : <Play/>}
+        {pending ? "Updating…" : rule.isActive ? "Disable" : "Reactivate"}</button>
+      <button className={s.delete} disabled={pending} onClick={() => showModal({kind:"delete", rule})}>Delete rule</button>
+    </div>
+    {error && <p className={s.error} role="alert">{error}</p>}
+  </div>;
+}
+
+export function TransactionRulesPage({properties, rules}: {properties: Property[]; rules: Rule[]}) {
+  const [filter, setFilter] = useState<Filter>("All");
+  const [selected, setSelected] = useState<string | null>(rules[0]?.id ?? null);
+  const [modal, setModal] = useState<RuleModal | null>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const filterBar = useRef<HTMLDivElement>(null);
+  const propertyNames = new Map(properties.map(p => [p.id, p.name]));
+  const visible = rules.filter(rule => filter === "All" || rule.isActive === (filter === "Active"));
+  function finishDialog() {
+    if (modal?.kind === "create") setFilter("All");
+    if (modal?.kind === "delete") {
+      setSelected(null);
+      requestAnimationFrame(() => newButton.current?.focus());
+    }
+    setModal(null);
+  }
+  return <div className={s.page} data-testid="transaction-rules-page">
+    <div className={s.heading}>
+      <div><h1>Transaction rules</h1><p>Classify matching bank debits during sync and monthly review.</p></div>
+      <button ref={newButton} className={s.primary} aria-haspopup="dialog" onClick={() => setModal({kind:"create"})}><Plus/> New rule</button>
+    </div>
+    <section className={s.panel} aria-label="Saved rules">
+      <div className={s.toolbar}>
+        <h2>Saved rules</h2>
+        <div ref={filterBar} role="group" aria-label="Rule status" className={s.filters}>
+          {(["All","Active","Inactive"] as const).map(option =>
+            <button key={option} aria-pressed={filter === option} onClick={() => setFilter(option)}>{option}</button>)}
+        </div>
+      </div>
+      {visible.map(rule => {
+        const open = selected === rule.id;
+        const property = rule.assignedAssetId ? propertyNames.get(rule.assignedAssetId) ?? "Property unavailable" : "Current review property";
+        const Icon = icons[rule.category] ?? Receipt;
+        return <article key={rule.id} className={s.rule}>
+          <button className={s.row} aria-expanded={open} aria-controls={open ? "detail-" + rule.id : undefined}
+            onClick={() => setSelected(open ? null : rule.id)}>
+            <span className={s.entry}><span className={s.tile}><Icon/></span><span>
+              <strong>{rule.name}</strong><small>{expenseCategoryLabels[rule.category]}<span className={s.phoneProperty}> · {property}</span></small>
+            </span></span>
+            <span className={s.property}><House/>{property}</span>
+            <span className={s.status} data-active={rule.isActive}>{rule.isActive ? "Active" : "Inactive"}</span>
+            <ChevronDown className={s.chevron}/>
+          </button>
+          {open && <div id={"detail-" + rule.id}><RuleDetails rule={rule} property={property} showModal={setModal}
+            onStatusChange={() => { if (filter !== "All") filterBar.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus(); }}/></div>}
+        </article>;
+      })}
+      {!visible.length && <p className={s.empty}>{filter === "All" ? "No transaction rules yet." : `No ${filter.toLowerCase()} rules.`}</p>}
+    </section>
+    {modal && <RuleDialog modal={modal} properties={properties} onDismiss={() => setModal(null)} onSaved={finishDialog}/>}
+  </div>;
 }

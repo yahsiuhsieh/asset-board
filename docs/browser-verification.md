@@ -9,13 +9,13 @@ Use local fixture mode to check the portfolio, property dashboard and annual exp
 3. Open **Cedar Park Duplex**. Check the overview, performance trends, monthly review and financial details.
 4. Open `/real-estate/annual-report?year=2026`. Download the CSV and inspect its filename and contents.
 5. Open `/real-estate/rules`. Check the rule form without submitting it.
-6. Repeat navigation on a narrow viewport. Check the sidebar and look for horizontal scrolling on each page.
+6. Repeat navigation on a narrow viewport. Check the header navigation and look for horizontal scrolling on each page.
 
 Fixture properties have empty map coordinates and photo URLs. Keep the Mapbox token empty. Fixture mode is for local development and throws an error in production.
 
 ## Automated checks
 
-The [Playwright configuration](../playwright.config.ts) runs the [smoke tests](../tests/e2e/real-estate-smoke.spec.ts) on desktop Chromium and an emulated Pixel 5. The tests check portfolio-to-property navigation, the annual CSV download, sidebar navigation and the rules page.
+The [Playwright configuration](../playwright.config.ts) runs the [smoke tests](../tests/e2e/real-estate-smoke.spec.ts) on desktop Chromium and an emulated Pixel 5. The tests check portfolio-to-property navigation, the annual CSV download, header navigation and the rules page.
 
 **Current login limitation.** The smoke suite opens protected pages in a new browser context. It has no login step or saved session. With the site password gate active, the suite redirects to login before the protected-page assertions. Manual verification requires a separate signed-in session.
 

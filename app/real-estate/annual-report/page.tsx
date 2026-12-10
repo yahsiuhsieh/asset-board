@@ -1,3 +1,4 @@
+import { getCurrentMonth } from "@/lib/real-estate-expenses";
 import { AnnualReportPreviewPage } from "@/components/real-estate/AnnualReportPreviewPage";
 import {
   getDefaultPortfolioAnnualReportYear,
@@ -6,7 +7,7 @@ import {
 } from "@/lib/real-estate-annual-quality";
 import { normalizeAnnualReportThroughMonth } from "@/lib/real-estate-annual-period";
 import { getPortfolioAnnualReportModel } from "@/lib/real-estate-annual-report";
-import { getRealEstateAssetsWithCoverPhoto } from "@/lib/real-estate";
+import { getPortfolioProperties } from "@/lib/real-estate";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ function getRequestedThroughMonth(
 }
 
 export default async function AnnualReportPage({ searchParams }: PageProps) {
-  const properties = await getRealEstateAssetsWithCoverPhoto();
+  const properties = await getPortfolioProperties("report");
   const resolvedSearchParams = await searchParams;
   const annualReportYears = getPortfolioAnnualReportYears(properties);
   const selectedAnnualReportYear = getDefaultPortfolioAnnualReportYear(
@@ -70,8 +71,18 @@ export default async function AnnualReportPage({ searchParams }: PageProps) {
     selectedThroughMonth
   );
 
+  const propertyDetails = Object.fromEntries(properties.map(property => {
+    return [property.id, {
+      image: property.scene?.src ?? property.coverPhoto?.signedUrl ?? null,
+      closedMonths: property.monthlyReviews.filter(review => review.closedAt).map(review => review.reviewMonth.slice(0, 7))
+    }] as const;
+  }));
+
   return (
     <AnnualReportPreviewPage
+      key={report.periodLabel}
+      currentMonth={getCurrentMonth()}
+      propertyDetails={propertyDetails}
       annualReportYears={annualReportYears}
       report={report}
     />

@@ -340,18 +340,26 @@ function getLatestMetricValueByMonth(
   return matchingSnapshots.at(-1)?.value ?? null;
 }
 
-export function getMonthlyNetCashFlowSeries(
+export interface MonthlyCashFlowPoint extends ChartPoint {
+  rent: number;
+  mortgage: number;
+  operating: MonthlyExpenseCategoryPoint;
+  rentEstimated: boolean;
+}
+
+export function getMonthlyCashFlowBreakdown(
   snapshots: RealEstateMetricSnapshot[],
   transactions: RealEstatePropertyTransaction[],
   fallbackValues?: {
     monthlyRent: number;
     monthlyMortgage: number;
   }
-): ChartPoint[] {
-  const expenseSeries = getMonthlyExpenseSeries(transactions);
+): MonthlyCashFlowPoint[] {
+  const expenseSeries = getMonthlyExpenseCategorySeries(transactions);
+  const collectedMonths = new Set(transactions.filter(t => t.classification === "rental_income" && t.direction === "credit").map(getTransactionReviewMonth));
   const rentSeries = getMonthlyRentSeries(snapshots, undefined, transactions);
   const expensesByMonth = new Map(
-    expenseSeries.map((point) => [point.date, point.value])
+    expenseSeries.map((point) => [point.date, point])
   );
   const rentByMonth = new Map(rentSeries.map((point) => [point.date, point.value]));
   const chartMonths = Array.from(
@@ -376,11 +384,25 @@ export function getMonthlyNetCashFlowSeries(
       return [];
     }
 
+    const operating = expensesByMonth.get(month) ?? createEmptyMonthlyExpensePoint(month);
     return [
       {
-        date: month,
-        value: rent - mortgage - (expensesByMonth.get(month) ?? 0)
+        date: month, rent, mortgage, operating,
+        rentEstimated: rent > 0 && !collectedMonths.has(month),
+        value: rent - mortgage - operating.total
       }
     ];
   });
+}
+
+export function getMonthlyNetCashFlowSeries(
+  snapshots: RealEstateMetricSnapshot[],
+  transactions: RealEstatePropertyTransaction[],
+  fallbackValues?: {
+    monthlyRent: number;
+    monthlyMortgage: number;
+  }
+): ChartPoint[] {
+  return getMonthlyCashFlowBreakdown(snapshots, transactions, fallbackValues)
+    .map(({ date, value }) => ({ date, value }));
 }

@@ -13,6 +13,7 @@ import {
   type RentTransactionMatchState,
   unclassifyPropertyTransaction
 } from "@/app/actions/real-estate";
+import s from "./detail.module.css";
 import { Button } from "@/components/ui/button";
 import {
   getTransactionReviewMonth,
@@ -67,7 +68,7 @@ function PreviewButton({
       type="submit"
     >
       <Search className="h-4 w-4" />
-      {pending ? "Finding" : "Find Rent Income"}
+      {pending ? "Finding" : "Search bank credits"}
     </Button>
   );
 
@@ -191,7 +192,7 @@ function RentMatchAction({
   }
 
   return (
-    <div className="grid w-full min-w-0 gap-2 justify-items-start md:justify-items-end">
+    <div className="col-span-full grid w-full min-w-0 gap-2">
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:justify-end">
         <form action={action} className="flex flex-wrap items-center gap-2">
           <input name="transactionId" type="hidden" value={match.id} />
@@ -501,34 +502,18 @@ export function RentTransactionMatchPreview({
   const hasClassifiedRentForReviewMonth = classifiedReviewMonthTransactions.length > 0;
 
   return (
-    <div className="grid gap-5 border-t border-border/70 pt-5">
-      <form action={formAction} className="grid gap-4">
-        <div className="grid min-h-10 gap-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
-          <input name="matchMonth" type="hidden" value={selectedMatchMonth} />
-          <PreviewButton
-            disabled={!hasActiveBankConnection || isReviewClosed}
-            disabledReason={isReviewClosed ? CLOSED_REVIEW_ACTION_MESSAGE : null}
-          />
-          <p className="min-w-0 text-sm font-medium leading-5 text-muted-foreground">
-            Rent auto-match:{" "}
-            {hasClassifiedRentForReviewMonth ? (
-              <strong className="font-semibold text-muted-foreground">current month only</strong>
-            ) : (
-              <>
-                <strong className="font-semibold text-muted-foreground">
-                  {RENT_TRANSACTION_SEARCH_BUFFER_DAYS}-day
-                </strong>{" "}
-                fallback window
-              </>
-            )}{" "}
-            ·{" "}
-            <strong className="font-semibold text-muted-foreground">{selectedMatchMonth}</strong>{" "}
-            ·{" "}
-            <strong className="font-semibold text-muted-foreground">
-              ±{formatCurrency(property.rentMatchTolerance)}
-            </strong>.
-          </p>
-        </div>
+    <div className="grid gap-4">
+      <dl className={s.taskFacts}>
+        <div><dt>Rent month</dt><dd>{selectedMatchMonth}</dd></div>
+        <div><dt>Target rent</dt><dd>{formatCurrency(property.monthlyRent)}</dd></div>
+        <div><dt>Match tolerance</dt><dd>±{formatCurrency(property.rentMatchTolerance)}</dd></div>
+        <div><dt>Search window</dt><dd>{hasClassifiedRentForReviewMonth ? "Current month only" : RENT_TRANSACTION_SEARCH_BUFFER_DAYS + "-day fallback"}</dd></div>
+      </dl>
+      <p className={s.taskCaption}>{!visibleMatches.length && "No open rent credits. "}Searching can automatically record matching rent deposits.</p>
+      <form action={formAction}>
+        <input name="matchMonth" type="hidden" value={selectedMatchMonth}/>
+        <PreviewButton disabled={!hasActiveBankConnection || isReviewClosed}
+          disabledReason={isReviewClosed ? CLOSED_REVIEW_ACTION_MESSAGE : null}/>
       </form>
 
       {!hasActiveBankConnection ? (
@@ -565,7 +550,7 @@ export function RentTransactionMatchPreview({
           <div className="border-t border-border/70">
             {visibleMatches.map((match) => (
               <div
-                className="grid gap-3 border-b border-border/70 p-4 text-sm last:border-0 md:grid-cols-[1fr_auto_auto] md:items-center"
+                className="grid gap-3 border-b border-border/70 p-4 text-sm last:border-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
                 key={getRentMatchKey(match)}
               >
                 <div>

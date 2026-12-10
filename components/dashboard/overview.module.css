@@ -1,0 +1,109 @@
+.page {
+  --wash: color-mix(in srgb, var(--selected) 68%, var(--surface));
+  width: min(1200px, calc(100% - 2 * var(--gutter)));
+  margin: 32px auto 40px;
+  line-height: 1.4;
+}
+.page h1, .page h2, .house h3 { font-weight: 620; letter-spacing: -.045em; line-height: 1.16; }
+.page h1 { font-size: clamp(31px, 3.5vw, 45px); }
+.page h2 { font-size: 24px; }
+.top, .heading, .hero, .balance > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.top { margin-bottom: 18px; }
+.top > span, .scope, .heading > span, .heading p, .credit, .page dt, .choiceTitle + strong + small { color: var(--quiet); }
+.top > span, .scope, .page a, .sample { display: inline-flex; align-items: center; gap: 7px; }
+.top > span, .scope, .heading p, .heading > span { font-size: 13px; }
+.hero, .allocation, .detail, .house { border: 1px solid var(--edge); border-radius: 19px; background: var(--surface); box-shadow: 0 3px 15px #22384c06; }
+.hero { padding: 26px 32px; background: linear-gradient(112deg, var(--wash), var(--surface) 74%); }
+.hero p { font-size: 17px; font-weight: 550; }
+.big { display: block; margin: 4px 0 10px; font-size: clamp(46px, 5.5vw, 78px); line-height: 1.1; letter-spacing: -.065em; font-weight: 580; }
+.balance { width: 39%; border-left: 1px solid var(--edge); padding-left: 28px; }
+.balance > div { align-items: baseline; padding: 10px 0; }
+.balance > div + div { border-top: 1px solid var(--edge); }
+.balance dd { font-size: 22px; font-weight: 580; letter-spacing: -.035em; }
+.page [data-tone="1"] { color: var(--gain); }
+.page [data-tone="-1"] { color: var(--loss); }
+.allocation, .detail { margin-top: 18px; padding: 20px 24px; }
+.heading p { margin-top: 4px; }
+.heading h2 small { vertical-align: middle; display: inline-block; padding: 2px 7px; border: 1px solid var(--edge); border-radius: 20px; font-size: 12px; letter-spacing: normal; color: var(--quiet); }
+.heading a, .detail a, .actions a { min-height: 44px; color: var(--blue); font-weight: 560; }
+.strip { display: flex; gap: 2px; overflow: hidden; height: 10px; margin: 15px 0; border-radius: 6px; background: var(--soft); }
+.page [data-asset="real-estate"] { --series: #668a9e; }
+.page [data-asset="stock"] { --series: #627aaf; }
+.page [data-asset="crypto"] { --series: #aa9367; }
+.page [data-asset="car"] { --series: #85a698; }
+.page [data-asset="cash"] { --series: #a493ae; }
+.strip i, .choiceTitle i { background: var(--series); }
+.choices { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 8px; }
+.choices button { text-align: left; border: 1px solid transparent; border-radius: 12px; padding: 10px 12px; }
+.choices button:hover { background: var(--wash); }
+.choices button[aria-pressed=true] { background: var(--selected); border-color: color-mix(in srgb,var(--blue) 22%,transparent); }
+.choices strong { display: block; margin: 4px 0; font-size: 24px; font-weight: 575; letter-spacing: -.04em; }
+.choices small { font-size: 12px; }
+.choiceTitle { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 580; }
+.choiceTitle i { width: 9px; height: 9px; border-radius: 3px; }
+.choiceTitle svg { margin-left: auto; color: var(--blue); }
+.propertySection { margin-top: 24px; }
+.propertySection .heading { margin-bottom: 14px; }
+.houses { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.house { overflow: hidden; }
+.photo { position: relative; display: grid; place-items: center; height: 140px; background: var(--soft); color: var(--quiet); }
+.photo img { object-fit: cover; }
+.address { padding: 16px 18px 0; }
+.house h3 { font-size: 21px; }
+.address p, .pair dt, .credit, .detail table small { color: var(--quiet); font-size: 12px; }
+.address p { margin-top: 4px; }
+.pair { display: grid; grid-template-columns: .9fr 1.1fr; gap: 10px; margin: 16px 18px; }
+.pair dd { font-size: 20px; font-weight: 565; letter-spacing: -.035em; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 15px; margin: 0 18px; border-top: 1px solid var(--edge); }
+.actions a { font-size: 13px; min-height: 48px; }
+.credit { margin-top: 9px; text-align: right; }
+.heading .sample { background: var(--soft); padding: 5px 9px; border-radius: 7px; font-size: 12px; }
+.tableWrap { overflow-x: auto; margin-top: 12px; }
+.detail table { width: 100%; border-collapse: collapse; text-align: right; }
+.detail :is(th,td) { padding: 10px 7px; }
+.detail th:first-child { text-align: left; width: 46%; padding-left: 0; }
+.detail :is(th,td):last-child { padding-right: 0; }
+.detail thead { color: var(--quiet); font-size: 12px; }
+.detail thead th { border-bottom: 1px solid var(--edge); font-weight: 530; }
+.detail tbody tr + tr { border-top: 1px solid var(--edge); }
+.detail tbody th, .detail td:last-child { font-weight: 610; }
+.detail table small { display: block; font-weight: 430; }
+@media (prefers-reduced-motion: no-preference) {
+  .enter { animation: arrive 180ms ease-out; }
+  .choices button { transition: background-color 180ms, border-color 180ms; }
+  @keyframes arrive { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
+@media (max-width: 850px) {
+  .houses { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 720px) {
+  .page { width: calc(100% - 32px); margin: 20px auto; }
+  .top { align-items: start; flex-direction: column; gap: 5px; margin-bottom: 13px; }
+  .hero { display: block; padding: 17px 18px; }
+  .hero p { font-size: 15px; }
+  .big { font-size: clamp(36px, 12vw, 52px); }
+  .balance { margin-top: 12px; width: auto; padding: 7px 0 0; border: 0; border-top: 1px solid var(--edge); }
+  .balance > div { padding: 5px 0; font-size: 13px; }
+  .balance > div + div { border: 0; }
+  .balance dd { font-size: 17px; }
+  .allocation, .detail { margin-top: 12px; padding: 15px 14px; }
+  .page h2 { font-size: 21px; }
+  .choices { grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  .choices button { padding: 7px 9px; }
+  .choices strong { font-size: 20px; }
+  .heading { gap: 8px; }
+  .heading a { font-size: 13px; }
+  .houses { grid-template-columns: 1fr; gap: 12px; }
+  .house { padding: 14px 15px 0; }
+  .identity { display: flex; align-items: center; gap: 12px; }
+  .photo { flex: none; width: 72px; height: 58px; border-radius: 9px; overflow: hidden; }
+  .address { padding: 0; }
+  .house h3 { font-size: 19px; }
+  .pair { margin: 13px 0; }
+  .pair dd { font-size: 18px; }
+  .actions { margin: 0; }
+  .actions a { min-height: 44px; }
+  .detail :is(th,td) { padding: 9px 3px; font-size: 12px; }
+  .detail th:first-child { width: 37%; }
+  .detail table small, .detail thead th { font-size: 11px; }
+}

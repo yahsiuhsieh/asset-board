@@ -1,268 +1,107 @@
-import { Banknote, Bitcoin, Building2, Car, ChartNoAxesCombined, Home, PieChart, TrendingUp, Wallet, WalletCards } from "lucide-react";
-
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  calculateMonthlyNetCashFlow,
-  calculatePropertyEquity,
-  calculateTotalNetWorth
-} from "@/lib/calculations";
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight, Building2, CalendarCheck, CalendarDays, ChartNoAxesCombined, FlaskConical, Info } from "lucide-react";
+import type { ReactNode } from "react";
+import { assetMarketValue, calculateMonthlyNetCashFlow, calculatePropertyEquity, calculateTotalNetWorth } from "@/lib/calculations";
+import type { PortfolioScene } from "@/lib/portfolio-scenes";
 import type { Asset, AssetType, RealEstateAsset } from "@/types/wealth";
+import { OverviewAssetClasses, type OverviewClass } from "./OverviewAssetClasses";
+import s from "./overview.module.css";
 
-interface OverviewDashboardProps {
-  assets: Asset[];
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const price = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 8 });
+const money = (n: number) => currency.format(n);
+const signed = (n: number) => (n > 0 ? "+" : "") + money(n);
+const labels: Record<AssetType, string> = { "real-estate": "Real estate", stock: "Stocks", crypto: "Crypto", car: "Vehicles", cash: "Cash" };
+
+type OverviewProperty = RealEstateAsset & { scene: PortfolioScene | null };
+type OverviewAsset = Exclude<Asset, RealEstateAsset> | OverviewProperty;
+
+function PropertyCards({ properties, flow }: { properties: OverviewProperty[]; flow: number }) {
+  const credits = [...new Set(properties.flatMap(p => p.scene ? [p.scene.credit] : []))];
+  return <section className={s.propertySection}>
+    <div className={s.heading}><div><h2>Properties <small>{properties.length}</small></h2>
+      <p>{signed(flow)} estimated monthly cash flow</p></div>
+      <Link href="/real-estate">Open portfolio <ArrowRight size={16}/></Link></div>
+    <div className={s.houses}>{properties.map(p => {
+      const src = p.scene?.src ?? p.coverPhoto?.signedUrl;
+      const cashFlow = calculateMonthlyNetCashFlow(p);
+      const href = "/real-estate/" + encodeURIComponent(p.id);
+      return <article key={p.id} className={s.house}>
+        <div className={s.identity}><div className={s.photo}>{src
+          ? <Image src={src} alt="" fill unoptimized sizes="(max-width: 720px) 72px, 33vw"/>
+          : <Building2 size={26} aria-hidden="true"/>}</div>
+          <div className={s.address}><h3>{p.name}</h3><p>{p.address}</p></div></div>
+        <dl className={s.pair}><div><dt>Equity</dt><dd>{money(calculatePropertyEquity(p))}</dd></div>
+          <div><dt>Estimated monthly cash flow</dt><dd data-tone={Math.sign(cashFlow)}>{signed(cashFlow)}</dd></div></dl>
+        <div className={s.actions}><Link href={href}><ChartNoAxesCombined size={16}/>Performance</Link>
+          <Link href={href + "/monthly-review"}><CalendarCheck size={16}/>Monthly Review</Link></div>
+      </article>;
+    })}</div>
+    {credits.length > 0 && <p className={s.credit}>Property imagery · {credits.join(" / ")}</p>}
+  </section>;
 }
 
-const currencyFormatter = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 0
-});
-
-const percentFormatter = new Intl.NumberFormat("en-US", {
-  style: "percent",
-  maximumFractionDigits: 1
-});
-
-function formatCurrency(value: number): string {
-  return currencyFormatter.format(value);
-}
-
-function formatPercent(value: number): string {
-  return percentFormatter.format(value);
-}
-
-function sumByType(assets: Asset[], type: AssetType): number {
-  return assets
-    .filter((asset) => asset.type === type)
-    .reduce((total, asset) => total + asset.value, 0);
-}
-
-function calculateTotalEquity(properties: RealEstateAsset[]): number {
-  return properties.reduce(
-    (total, property) => total + calculatePropertyEquity(property),
-    0
-  );
-}
-
-function calculateTotalMonthlyCashFlow(properties: RealEstateAsset[]): number {
-  return properties.reduce(
-    (total, property) => total + calculateMonthlyNetCashFlow(property),
-    0
-  );
-}
-
-function MetricTile({
-  title,
-  value,
-  icon: Icon,
-  tone = "neutral"
-}: {
-  title: string;
-  value: string;
-  icon: typeof WalletCards;
-  tone?: "neutral" | "positive" | "negative";
+function HoldingTable({ title, columns, rows, sample }: {
+  title: string; columns: string[]; rows: { id: string; cells: ReactNode[] }[]; sample: boolean;
 }) {
-  return (
-    <Card className="border-border bg-card">
-      <CardContent className="flex min-h-[8.5rem] flex-col justify-between p-5">
-        <div className="flex items-start justify-between gap-4">
-          <p className="text-sm font-semibold text-muted-foreground">{title}</p>
-          <div className="rounded-md border border-primary/15 bg-primary/10 p-2.5 text-primary">
-            <Icon className="h-5 w-5" />
-          </div>
-        </div>
-        <p
-          className={
-            tone === "positive"
-              ? "text-3xl font-semibold tracking-tight text-emerald-600 dark:text-emerald-400"
-              : tone === "negative"
-                ? "text-3xl font-semibold tracking-tight text-red-600 dark:text-red-400"
-                : "text-3xl font-semibold tracking-tight"
-          }
-        >
-          {value}
-        </p>
-      </CardContent>
-    </Card>
-  );
+  return <section className={s.detail}><div className={s.heading}><div><h2>{title}</h2>
+    <p>{rows.length} {rows.length === 1 ? "holding" : "holdings"}</p></div>
+    {sample && <span className={s.sample}><FlaskConical size={15}/>Sample data</span>}</div>
+    <div className={s.tableWrap}><table aria-label={title}><thead><tr>{columns.map(col => <th scope="col" key={col}>{col}</th>)}</tr></thead>
+      <tbody>{rows.map(({ id, cells }) => <tr key={id}><th scope="row">{cells[0]}</th>
+        {cells.slice(1).map((cell, i) => <td key={columns[i+1]}>{cell}</td>)}</tr>)}</tbody></table></div>
+  </section>;
 }
 
-export function OverviewDashboard({ assets }: OverviewDashboardProps) {
-  const totalNetWorth = calculateTotalNetWorth(assets);
-  const realEstateAssets = assets.filter(
-    (asset): asset is RealEstateAsset => asset.type === "real-estate"
-  );
-  const realEstateValue = sumByType(assets, "real-estate");
-  const totalEquity = calculateTotalEquity(realEstateAssets);
-  const totalMonthlyCashFlow = calculateTotalMonthlyCashFlow(realEstateAssets);
-  const allocationCards = [
-    {
-      title: "Stocks",
-      icon: ChartNoAxesCombined,
-      value: sumByType(assets, "stock")
-    },
-    {
-      title: "Crypto",
-      icon: Bitcoin,
-      value: sumByType(assets, "crypto")
-    },
-    {
-      title: "Real Estate",
-      icon: Building2,
-      value: realEstateValue
-    },
-    {
-      title: "Cash",
-      icon: Banknote,
-      value: sumByType(assets, "cash")
-    },
-    {
-      title: "Cars",
-      icon: Car,
-      value: sumByType(assets, "car")
-    }
-  ];
+function OtherHoldings({ assets, type, sample }: { assets: Asset[]; type: AssetType; sample: boolean }) {
+  if (type === "car") {
+    return <HoldingTable title="Vehicles" sample={sample} columns={["Vehicle", "Market value", "Loan balance", "Equity"]}
+      rows={assets.filter(a => a.type === "car").map(a => ({ id: a.id, cells: [a.name, money(a.value), money(a.loanBalance ?? 0), money(a.value - (a.loanBalance ?? 0))] }))}/>;
+  }
+  if (type === "cash") {
+    return <HoldingTable title="Cash accounts" sample={sample} columns={["Account", "Institution", "Balance"]}
+      rows={assets.filter(a => a.type === "cash").map(a => ({ id: a.id, cells: [a.name, a.institution, money(a.value)] }))}/>;
+  }
+  const securities = assets.filter(a => a.type === "stock" || a.type === "crypto");
+  return <HoldingTable title={type === "stock" ? "Stock holdings" : "Crypto holdings"} sample={sample}
+    columns={["Holding", type === "stock" ? "Shares" : "Units", sample ? "Sample price" : "Price", "Market value"]}
+    rows={securities.map(a => ({ id: a.id, cells: [
+      <span key={a.id}>{a.type === "stock" ? a.ticker : a.symbol}<small>{a.name}</small></span>,
+      (a.type === "stock" ? a.shares : a.quantity).toLocaleString("en-US", { maximumFractionDigits: 8 }),
+      price.format(a.currentPrice), money(a.value)
+    ] }))}/>;
+}
 
-  return (
-    <div className="grid gap-5">
-      <section className="rounded-lg border border-border bg-card p-6 shadow-soft md:p-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">
-          Overview
-        </p>
-        <div className="mt-2 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">
-              Household portfolio
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              High-level view across current assets and real estate performance.
-            </p>
-          </div>
-          <div className="rounded-md border border-border bg-secondary px-5 py-4">
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Total net worth
-            </p>
-            <p className="mt-2 text-4xl font-semibold tracking-tight">
-              {formatCurrency(totalNetWorth)}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricTile
-          icon={WalletCards}
-          title="Total Net Worth"
-          value={formatCurrency(totalNetWorth)}
-        />
-        <MetricTile
-          icon={Building2}
-          title="Real Estate Value"
-          value={formatCurrency(realEstateValue)}
-        />
-        <MetricTile
-          icon={Wallet}
-          title="Real Estate Equity"
-          value={formatCurrency(totalEquity)}
-        />
-        <MetricTile
-          icon={TrendingUp}
-          title="Monthly Cash Flow"
-          tone={totalMonthlyCashFlow >= 0 ? "positive" : "negative"}
-          value={formatCurrency(totalMonthlyCashFlow)}
-        />
-      </section>
-
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-5">
-        <Card className="border-border bg-card lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-3">
-              <PieChart className="h-5 w-5" />
-              Asset Allocation
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            {allocationCards.map((card) => {
-              const percentage = totalNetWorth > 0 ? card.value / totalNetWorth : 0;
-              const Icon = card.icon;
-
-              return (
-                <div className="rounded-md border border-border bg-card p-4" key={card.title}>
-                  <div className="mb-3 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <Icon className="h-5 w-5 text-primary" />
-                      <span className="font-semibold">{card.title}</span>
-                    </div>
-                    <span className="text-sm font-semibold text-muted-foreground">
-                      {formatPercent(percentage)}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-secondary">
-                    <div
-                      className="h-1.5 rounded-full bg-primary"
-                      style={{ width: `${Math.min(percentage * 100, 100)}%` }}
-                    />
-                  </div>
-                  <p className="mt-3 text-sm font-semibold">{formatCurrency(card.value)}</p>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-
-        <Card className="border-border bg-card lg:col-span-3">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-3">
-              <Home className="h-5 w-5" />
-              Property Snapshot
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            {realEstateAssets.length > 0 ? (
-              realEstateAssets.map((property) => {
-                const netCashFlow = calculateMonthlyNetCashFlow(property);
-                const equity = calculatePropertyEquity(property);
-
-                return (
-                  <div
-                    className="grid gap-3 rounded-md border border-border bg-card p-4 md:grid-cols-[1fr_auto_auto]"
-                    key={property.id}
-                  >
-                    <div>
-                      <p className="font-semibold">{property.name}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">{property.address}</p>
-                    </div>
-                    <div className="md:text-right">
-                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        Equity
-                      </p>
-                      <p className="font-semibold">{formatCurrency(equity)}</p>
-                    </div>
-                    <div className="md:text-right">
-                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        Cash Flow
-                      </p>
-                      <p
-                        className={
-                          netCashFlow >= 0
-                            ? "font-semibold text-emerald-600 dark:text-emerald-400"
-                            : "font-semibold text-red-600 dark:text-red-400"
-                        }
-                      >
-                        {formatCurrency(netCashFlow)}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="rounded-md border border-border bg-card p-5 text-sm font-semibold text-muted-foreground">
-                No properties yet.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </section>
-    </div>
-  );
+export function OverviewDashboard({ assets, sampleClasses }: { assets: OverviewAsset[]; sampleClasses: AssetType[] }) {
+  const properties = assets.filter(a => a.type === "real-estate");
+  const netWorth = calculateTotalNetWorth(assets);
+  const gross = assets.reduce((sum, asset) => sum + assetMarketValue(asset), 0);
+  const flow = properties.reduce((sum, p) => sum + calculateMonthlyNetCashFlow(p), 0);
+  const onlyProperties = properties.length > 0 && properties.length === assets.length;
+  const groups: OverviewClass[] = [];
+  for (const type of Object.keys(labels) as AssetType[]) {
+    const members = assets.filter(a => a.type === type);
+    if (!members.length) continue;
+    const value = members.reduce((sum, asset) => sum + assetMarketValue(asset), 0);
+    const sample = sampleClasses.includes(type);
+    groups.push({ type, label: labels[type], value: money(value), share: gross > 0 ? value / gross : 0,
+      description: sample ? "Sample" : members.length + (type === "real-estate" ? (members.length === 1 ? " property" : " properties") : (members.length === 1 ? " holding" : " holdings")),
+      panel: type === "real-estate" ? <PropertyCards properties={properties} flow={flow}/> : <OtherHoldings assets={members} type={type} sample={sample}/>
+    });
+  }
+  groups.sort((a,b) => b.share - a.share);
+  return <div className={s.page}><div className={s.top}><h1>Household overview</h1>
+    <span><CalendarDays size={16}/>As of {new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span></div>
+    <section className={s.hero} aria-label="Household balances"><div><p>Tracked net worth</p><strong className={s.big}>{money(netWorth)}</strong>
+      <span className={s.scope}>{onlyProperties ? <Building2 size={16}/> : <Info size={16}/>}
+        {onlyProperties ? (gross > 0 ? "Real estate · 100% of tracked assets" : "Real estate") : sampleClasses.length ? "Includes sample stocks, crypto and vehicles." : groups.length + " tracked asset classes"}</span></div>
+      <dl className={s.balance}>{onlyProperties ? <>
+        <div><dt>Real estate value</dt><dd>{money(gross)}</dd></div>
+        <div><dt>Real estate equity</dt><dd>{money(netWorth)}</dd></div>
+        <div><dt>Estimated monthly cash flow</dt><dd data-tone={Math.sign(flow)}>{signed(flow)}</dd></div></> : <>
+        <div><dt>Total assets</dt><dd>{money(gross)}</dd></div><div><dt>Liabilities</dt><dd>{money(gross-netWorth)}</dd></div></>}</dl>
+    </section>
+    {!!groups.length ? <OverviewAssetClasses groups={groups}/> : <section className={s.detail}><h2>No tracked assets yet</h2><Link href="/real-estate">Open portfolio <ArrowRight size={16}/></Link></section>}
+  </div>;
 }

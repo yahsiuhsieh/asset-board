@@ -93,7 +93,7 @@ export function PlaidOAuthCallback() {
               clearStoredPlaidLinkState();
               setStatus("success");
               setMessage(result.message || "Bank account reconnected.");
-              router.replace(`/real-estate/${storedAssetId}`);
+              router.replace(`/real-estate/${encodeURIComponent(storedAssetId)}/settings/bank`);
               router.refresh();
               return;
             }
@@ -121,7 +121,7 @@ export function PlaidOAuthCallback() {
             clearStoredPlaidLinkState();
             setStatus("success");
             setMessage(result.message || "Bank connection saved.");
-            router.replace(`/real-estate/${storedAssetId}`);
+            router.replace(`/real-estate/${encodeURIComponent(storedAssetId)}/settings/bank`);
             router.refresh();
             return;
           }
@@ -173,7 +173,7 @@ export function PlaidOAuthCallback() {
           <div className="flex justify-center">
             <Link
               className={cn(buttonVariants({ variant: "secondary" }))}
-              href={assetId ? `/real-estate/${assetId}` : "/real-estate"}
+              href={assetId ? `/real-estate/${encodeURIComponent(assetId)}/settings/bank` : "/real-estate"}
             >
               Back to Real Estate
             </Link>

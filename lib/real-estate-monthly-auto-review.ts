@@ -110,7 +110,7 @@ export function buildPropertyMonthlyReviewUrl({
 
   return `${baseUrl}/real-estate/${encodeURIComponent(
     assetId
-  )}?reviewMonth=${encodeURIComponent(reviewMonth)}#monthly-review`;
+  )}/monthly-review?reviewMonth=${encodeURIComponent(reviewMonth)}`;
 }
 
 function getErrorMessage(error: unknown): string {

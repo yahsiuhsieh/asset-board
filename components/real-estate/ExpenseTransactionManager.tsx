@@ -1,5 +1,7 @@
 "use client";
 
+import s from "./detail.module.css";
+
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -21,11 +23,7 @@ import {
   type RealEstateActionState
 } from "@/app/actions/real-estate";
 import { Button } from "@/components/ui/button";
-import {
-  expenseCategoryLabels,
-  getExpenseTransactionsForMonth,
-  getRecordedExpensesForMonth
-} from "@/lib/real-estate-expenses";
+import { expenseCategoryLabels } from "@/lib/real-estate-expenses";
 import { normalizeTransactionNote } from "@/lib/real-estate-transaction-notes";
 import { cn } from "@/lib/utils";
 import type {
@@ -86,7 +84,7 @@ function PreviewButton({
       type="submit"
     >
       <Search className="h-4 w-4" />
-      {pending ? "Finding" : "Find Transactions"}
+      {pending ? "Finding" : "Search bank debits"}
     </Button>
   );
 
@@ -252,8 +250,8 @@ function ExpenseTransactionActions({
   }
 
   return (
-    <div className="grid w-full min-w-0 gap-2 justify-items-start lg:w-auto lg:justify-items-end">
-      <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap lg:justify-end">
+    <div className="col-span-full grid w-full min-w-0 gap-2">
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
         <form action={action} className="contents">
           <input
             name="recordedTransactionId"
@@ -280,6 +278,7 @@ function ExpenseTransactionActions({
               className="h-9 w-40 min-w-0 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-ring"
               defaultValue={propertyId}
               disabled={isReviewClosed}
+              aria-label="Property"
               name="targetAssetId"
             >
               {propertyOptions.map((option) => (
@@ -294,6 +293,7 @@ function ExpenseTransactionActions({
               className="h-9 w-40 min-w-0 rounded-md border border-input bg-background px-3 text-sm font-medium outline-none transition disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-ring"
               defaultValue="other"
               disabled={isReviewClosed}
+              aria-label="Expense category"
               name="category"
             >
               {categoryOptions.map((category) => (
@@ -601,15 +601,6 @@ export function ExpenseTransactionManager({
   const ignoredReviewMonthTransactions = reviewMonthTransactions.filter(
     (transaction) => transaction.classification === "ignored"
   );
-  const recordedExpenses = getRecordedExpensesForMonth(
-    property.propertyTransactions,
-    selectedReviewMonth
-  );
-  const recordedExpenseCount = getExpenseTransactionsForMonth(
-    property.propertyTransactions,
-    selectedReviewMonth
-  ).length;
-  const ignoredCount = ignoredReviewMonthTransactions.length;
   const shouldShowPreviewMessage =
     state.message && (!state.reviewMonth || state.reviewMonth === selectedReviewMonth);
   const visibleTransactionKeys = visiblePreviewTransactions.map(getPreviewTransactionKey);
@@ -668,49 +659,16 @@ export function ExpenseTransactionManager({
 
   return (
     <div className="grid gap-5">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-md border border-border bg-secondary p-4">
-          <p className="text-sm font-semibold text-muted-foreground">
-            Selected Month Expenses
-          </p>
-          <p className="mt-2 text-2xl font-semibold tracking-tight">
-            {formatCurrency(recordedExpenses)}
-          </p>
-        </div>
-        <div className="rounded-md border border-border bg-secondary p-4">
-          <p className="text-sm font-semibold text-muted-foreground">
-            Expense Transactions
-          </p>
-          <p className="mt-2 text-2xl font-semibold tracking-tight">
-            {recordedExpenseCount}
-          </p>
-        </div>
-        <div className="rounded-md border border-border bg-secondary p-4">
-          <p className="text-sm font-semibold text-muted-foreground">Ignored</p>
-          <p className="mt-2 text-2xl font-semibold tracking-tight">{ignoredCount}</p>
-        </div>
-      </div>
-
-      <form
-        action={formAction}
-        className="grid gap-4 border-t border-border/70 pt-5"
-        onSubmit={handlePreviewSubmit}
-      >
-        <div className="grid min-h-10 gap-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
-          <input name="reviewMonth" type="hidden" value={selectedReviewMonth} />
-          <PreviewButton
-            disabled={!hasActiveBankConnection || isReviewClosed}
-            disabledReason={isReviewClosed ? CLOSED_REVIEW_ACTION_MESSAGE : null}
-          />
-          <p className="min-w-0 text-sm font-medium leading-5 text-muted-foreground">
-            Expense search:{" "}
-            <strong className="font-semibold text-muted-foreground">posted debits</strong>{" "}
-            ·{" "}
-            <strong className="font-semibold text-muted-foreground">
-              {selectedReviewMonth}
-            </strong>.
-          </p>
-        </div>
+      <dl className={s.taskFacts}>
+        <div><dt>Review month</dt><dd>{selectedReviewMonth}</dd></div>
+        <div><dt>Source</dt><dd>Posted debits</dd></div>
+        <div><dt>Awaiting classification</dt><dd>{visiblePreviewTransactions.length}</dd></div>
+      </dl>
+      <p className={s.taskCaption}>Assign a debit to its property and category. Ignore transactions unrelated to the property.</p>
+      <form action={formAction} onSubmit={handlePreviewSubmit}>
+        <input name="reviewMonth" type="hidden" value={selectedReviewMonth}/>
+        <PreviewButton disabled={!hasActiveBankConnection || isReviewClosed}
+          disabledReason={isReviewClosed ? CLOSED_REVIEW_ACTION_MESSAGE : null}/>
       </form>
 
       {!hasActiveBankConnection ? (
@@ -785,10 +743,11 @@ export function ExpenseTransactionManager({
 
               return (
                 <div
-                  className="grid min-w-0 gap-3 border-b border-border/70 p-4 text-sm last:border-0 lg:grid-cols-[auto_minmax(0,1fr)_7rem_auto] lg:items-center"
+                  className="grid min-w-0 gap-3 border-b border-border/70 p-4 text-sm last:border-0 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center"
                   key={transactionKey}
                 >
                   <input
+                    aria-label={"Select " + transaction.description}
                     checked={selectedTransactionKeys.has(transactionKey)}
                     className="mt-1 h-4 w-4 rounded border-input text-primary focus:ring-primary lg:mt-0"
                     disabled={isReviewClosed}

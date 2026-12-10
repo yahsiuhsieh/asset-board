@@ -6,9 +6,10 @@ interface PropertyImageProps {
   alt: string;
   className?: string;
   priority?: boolean;
+  unoptimized?: boolean;
 }
 
-export function PropertyImage({ src, alt, className, priority }: PropertyImageProps) {
+export function PropertyImage({ src, alt, className, priority, unoptimized }: PropertyImageProps) {
   if (!src) {
     return (
       <div className={className}>
@@ -26,6 +27,7 @@ export function PropertyImage({ src, alt, className, priority }: PropertyImagePr
         className="rounded-md object-cover"
         fill
         priority={priority}
+        unoptimized={unoptimized}
         sizes="(min-width: 1024px) 45vw, 100vw"
         src={src}
       />

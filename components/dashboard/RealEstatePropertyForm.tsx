@@ -11,6 +11,8 @@ import {
   type RealEstateActionState,
   updateRealEstateProperty
 } from "@/app/actions/real-estate";
+import { PurchaseDateField, RentalStatusField } from "@/components/real-estate/PropertySettingsFields";
+import s from "@/components/real-estate/settings.module.css";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RealEstateAsset } from "@/types/wealth";
@@ -18,6 +20,7 @@ import type { RealEstateAsset } from "@/types/wealth";
 interface RealEstatePropertyFormProps {
   mode: "create" | "edit";
   property?: RealEstateAsset;
+  onSuccess?: (message: string) => void;
 }
 
 const initialState: RealEstateActionState = {
@@ -97,7 +100,26 @@ function getDefaultValue(property: RealEstateAsset | undefined, field: string): 
   return values[field] ?? "";
 }
 
-export function RealEstatePropertyForm({ mode, property }: RealEstatePropertyFormProps) {
+function EditFields({ property }: { property: RealEstateAsset }) {
+  const moneyInput = (field: typeof moneyFields[number]) =>
+    <label key={field.name}>{field.label}<input name={field.name} defaultValue={property[field.name]}
+      inputMode="decimal" min="0" step="0.01" type="number"/></label>;
+  return <>
+    <section className={s.fieldSet}><h3>Property details</h3><div className={s.fields}>
+      <label>Property name<input name="name" defaultValue={property.name} required/></label>
+      <RentalStatusField initial={property.rentalStatus}/>
+      <label className={s.wide}>Address<input name="address" defaultValue={property.address} required/></label>
+      {metadataFields.filter(field => field.name !== "purchasedAt").map(field => <label key={field.name}>
+        {field.label}<input name={field.name} defaultValue={property[field.name] ?? ""}/></label>)}
+    </div></section>
+    <section className={s.fieldSet}><h3>Purchase &amp; financing</h3><div className={s.fields}>
+      <PurchaseDateField initial={property.purchasedAt}/>{moneyFields.slice(0,5).map(moneyInput)}
+    </div></section>
+    <section className={s.fieldSet}><h3>Tax basis</h3><div className={s.fields}>{moneyFields.slice(5).map(moneyInput)}</div></section>
+  </>;
+}
+
+export function RealEstatePropertyForm({ mode, property, onSuccess }: RealEstatePropertyFormProps) {
   const router = useRouter();
   const formId = useId();
   const action =
@@ -111,12 +133,14 @@ export function RealEstatePropertyForm({ mode, property }: RealEstatePropertyFor
   useEffect(() => {
     if (state.status === "success") {
       router.refresh();
+      onSuccess?.(state.message);
     }
-  }, [router, state.status]);
+  }, [router, state, onSuccess]);
 
   return (
     <div className="grid gap-4">
       <form action={formAction} className="grid gap-4" id={formId}>
+        {mode === "edit" && property ? <EditFields property={property}/> : <>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <label className="grid gap-2 text-sm font-semibold">
             Property name
@@ -186,6 +210,7 @@ export function RealEstatePropertyForm({ mode, property }: RealEstatePropertyFor
             </label>
           ))}
         </div>
+        </>}
       </form>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

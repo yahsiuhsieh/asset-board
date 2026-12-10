@@ -56,7 +56,7 @@ export interface RealEstateDataCoverageRangeDisplay {
   syncedWidthPercent: number;
 }
 
-function getMonthRange(month: string): { endDate: string; startDate: string } {
+export function getMonthRange(month: string): { endDate: string; startDate: string } {
   const reviewMonth = normalizeReviewMonth(month);
   const [year, monthNumber] = reviewMonth.split("-").map(Number);
   const start = new Date(Date.UTC(year, monthNumber - 1, 1));

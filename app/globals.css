@@ -463,3 +463,25 @@ body {
     padding: 0.42rem 0.35rem !important;
   }
 }
+
+@page assetboardAnnual {
+  size: letter;
+  margin: 18mm 16mm;
+  @bottom-left {
+    content: "AssetBoard  /  Annual report";
+    font: 9pt system-ui, sans-serif;
+    color: #52616d;
+  }
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font: 9pt system-ui, sans-serif;
+    color: #52616d;
+  }
+}
+
+@media print {
+  html:has(.annual-report-document) {
+    page: assetboardAnnual;
+    color-scheme: light !important;
+  }
+}

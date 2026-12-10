@@ -200,7 +200,7 @@ export function renderSemiannualReportEmail(
         )
         .join("");
       const blockingIssues = renderIssueList(
-        "Blocking issues",
+        "Exceptions",
         property.blockingIssues,
         "#991b1b"
       );
@@ -283,7 +283,7 @@ export function renderSemiannualReportEmail(
       ...property.blockingIssues.map(({ issue }) => {
         const display = getAnnualQualityIssueDisplay(issue);
 
-        return `- Blocking: ${display.title}: ${display.detail}`;
+        return `- Exception: ${display.title}: ${display.detail}`;
       }),
       ...property.warningIssues.map(({ issue }) => {
         const display = getAnnualQualityIssueDisplay(issue);

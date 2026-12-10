@@ -66,8 +66,7 @@ import type {
   RealEstateExpenseCategory,
   RealEstateMetricType,
   RealEstateRentalStatus,
-  RealEstateTransactionClassification,
-  ValuationProvider
+  RealEstateTransactionClassification
 } from "@/types/wealth";
 
 async function requireSiteAccess() {
@@ -153,6 +152,9 @@ function revalidatePropertyPages(assetId?: string) {
 
   if (assetId) {
     revalidatePath(`/real-estate/${assetId}`);
+    revalidatePath(`/real-estate/${assetId}/monthly-review`);
+    revalidatePath(`/real-estate/${assetId}/financial-details`);
+    revalidatePath(`/real-estate/${assetId}/settings`, "layout");
   }
 }
 
@@ -596,8 +598,7 @@ async function syncRecentPlaidTransactions({
 async function savePropertyValuation(
   assetId: string,
   currentMarketValue: number,
-  syncedAt: string,
-  source: ValuationProvider
+  syncedAt: string
 ) {
   const supabase = createServerSupabaseClient();
 
@@ -605,7 +606,7 @@ async function savePropertyValuation(
     .from("real_estate_properties")
     .update({
       current_market_value: currentMarketValue,
-      current_market_value_source: source,
+      current_market_value_source: "provider",
       current_market_value_synced_at: syncedAt,
       updated_at: syncedAt
     })
@@ -742,7 +743,6 @@ export async function updateRealEstateTransactionRule(
     const category = readExpenseCategory(formData);
     const assignedAssetId = readTransactionRuleAssignedAssetId(formData);
     const setTransactionName = readOptionalTransactionRuleName(formData);
-    const isActive = readText(formData, "isActive") === "true";
 
     if (!ruleId) {
       return errorState("Missing transaction rule.");
@@ -775,7 +775,6 @@ export async function updateRealEstateTransactionRule(
         asset_id: assignedAssetId,
         category,
         contains_text: containsText,
-        is_active: isActive,
         name,
         set_transaction_name: setTransactionName,
         target_amount: targetAmount,
@@ -2420,8 +2419,7 @@ export async function syncPropertyValuation(
     const usageStatus = await getPropertyValuationUsageStatus();
 
     if (
-      usageStatus.isLiveProvider &&
-      (!usageStatus.isTrackingAvailable || usageStatus.isLimitReached)
+      !usageStatus.isLiveProvider || !usageStatus.isTrackingAvailable || usageStatus.isLimitReached
     ) {
       return errorState(
         usageStatus.message ??
@@ -2443,11 +2441,12 @@ export async function syncPropertyValuation(
       currentMarketValue: Number(property.current_market_value)
     });
 
-    if (valuation.source === "provider") {
-      await recordPropertyValuationUsage(assetId, valuation.syncedAt);
+    if (valuation.source !== "provider") {
+      return errorState("Only live valuations can update a property.");
     }
 
-    await savePropertyValuation(assetId, valuation.value, valuation.syncedAt, valuation.source);
+    await recordPropertyValuationUsage(assetId, valuation.syncedAt);
+    await savePropertyValuation(assetId, valuation.value, valuation.syncedAt);
     const supabase = createServerSupabaseClient();
 
     const { error: snapshotError } = await supabase.from("real_estate_metric_snapshots").upsert(
@@ -2469,11 +2468,7 @@ export async function syncPropertyValuation(
     }
 
     revalidatePropertyPages(assetId);
-    return successState(
-      valuation.source === "mock"
-        ? "Mock property value synced. Choose a valuation provider for live data."
-        : "Property value synced."
-    );
+    return successState("Property value synced.");
   } catch (error) {
     return errorState(error instanceof Error ? error.message : "Could not sync property value.");
   }

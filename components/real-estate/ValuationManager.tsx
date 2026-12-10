@@ -41,7 +41,7 @@ function SyncButton({
 
   return (
     <span
-      className="w-full sm:w-fit lg:ml-auto"
+      className="w-fit"
       title={disabled && disabledReason ? disabledReason : undefined}
     >
       <Button className="w-full" disabled={isDisabled} size="sm" type="submit">
@@ -56,7 +56,7 @@ export function ValuationManager({
   property,
   usage
 }: {
-  property: RealEstateAssetDetail;
+  property: Pick<RealEstateAssetDetail, "id" | "currentMarketValueSyncedAt">;
   usage: PropertyValuationUsageStatus;
 }) {
   const [state, syncAction] = useActionState(
@@ -64,12 +64,12 @@ export function ValuationManager({
     initialState
   );
   const syncDisabled =
-    usage.isLiveProvider && (!usage.isTrackingAvailable || usage.isLimitReached);
+    !usage.isLiveProvider || !usage.isTrackingAvailable || usage.isLimitReached;
   const disabledReason =
     syncDisabled && usage.message ? usage.message : "Monthly live valuation limit reached.";
 
   return (
-    <form action={syncAction} className="grid w-full gap-2 text-left sm:w-fit lg:justify-items-end lg:text-right">
+    <form action={syncAction} className="grid gap-2 justify-items-start">
       <SyncButton disabled={syncDisabled} disabledReason={disabledReason} />
       <p className="text-xs font-semibold text-muted-foreground">
         Last synced: {formatDate(property.currentMarketValueSyncedAt)}
@@ -80,7 +80,7 @@ export function ValuationManager({
         </p>
       ) : null}
       {syncDisabled && usage.message ? (
-        <p className="text-xs font-semibold text-red-600 dark:text-red-400">{usage.message}</p>
+        <p className={cn("text-xs font-semibold", usage.isLiveProvider ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>{usage.message}</p>
       ) : null}
       {state.message ? (
         <p

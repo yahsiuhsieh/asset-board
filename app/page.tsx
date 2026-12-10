@@ -1,10 +1,13 @@
 import { OverviewDashboard } from "@/components/dashboard/OverviewDashboard";
-import { getRealEstateAssetsWithCoverPhoto } from "@/lib/real-estate";
+import { getPortfolioProperties } from "@/lib/real-estate";
+
+import { getOverviewSampleAssets } from "@/lib/e2e-fixtures";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const realEstateAssets = await getRealEstateAssetsWithCoverPhoto();
+  const realEstateAssets = await getPortfolioProperties("overview");
 
-  return <OverviewDashboard assets={realEstateAssets} />;
+  const samples = getOverviewSampleAssets();
+  return <OverviewDashboard assets={[...realEstateAssets, ...samples]} sampleClasses={samples.map(asset => asset.type)} />;
 }

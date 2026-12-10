@@ -59,7 +59,7 @@ function getMockUsageStatus(): PropertyValuationUsageStatus {
     used: 0,
     limit: PROPERTY_VALUATION_MONTHLY_USAGE_LIMIT,
     remaining: PROPERTY_VALUATION_MONTHLY_USAGE_LIMIT,
-    message: null
+    message: "Valuation sync is disabled in simulation mode."
   };
 }
 

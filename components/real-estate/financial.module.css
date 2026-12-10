@@ -1,0 +1,74 @@
+.details .title { margin: 21px 0 16px; font-size: clamp(28px, 3vw, 35px); font-weight: 620; line-height: 1.18; letter-spacing: -.045em; }
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.card, .tip {
+  min-width: 0;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 17px;
+  box-shadow: 0 2px 8px #10182007;
+}
+.card { padding: 20px 24px; }
+.returns { background: linear-gradient(132deg, color-mix(in srgb, var(--selected) 32%, var(--surface)), var(--surface) 68%); }
+.heading, .icon, .feature dd { display: flex; align-items: center; }
+.heading { gap: 10px; }
+.heading h3 { font-size: 19px; font-weight: 610; letter-spacing: -.035em; }
+.heading time, .caption { color: var(--quiet); font-size: 12px; }
+.heading time { margin-left: auto; white-space: nowrap; }
+.icon { flex: none; width: 33px; height: 33px; justify-content: center; border-radius: 10px; color: var(--blue); background: var(--selected); }
+.feature { margin: 17px 0 14px; }
+.feature dd { gap: 10px; flex-wrap: wrap; }
+.feature strong { font-size: clamp(32px, 3vw, 42px); letter-spacing: -.045em; font-weight: 590; line-height: 1.15; }
+.rateBadge { padding: 3px 7px; border-radius: 7px; background: color-mix(in srgb, currentColor 10%, var(--surface)); font-size: 13px; font-weight: 620; }
+.rates { display: grid; grid-template-columns: .8fr 1fr 1.3fr; border-block: 1px solid var(--edge); padding: 12px 0; }
+.rates > div { min-width: 0; display: grid; grid-template-rows: subgrid; grid-row: span 2; }
+.rates > div + div { border-left: 1px solid var(--edge); padding-left: 16px; }
+.rates dd { font-size: 21px; font-weight: 575; letter-spacing: -.035em; }
+.missing { color: var(--quiet); font-size: 14px; letter-spacing: normal; font-weight: 550; }
+.rows { margin-top: 5px; }
+.rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
+.rows > div + div { border-top: 1px solid var(--edge); }
+.rows dd { text-align: right; font-weight: 600; white-space: nowrap; }
+.rows > div:last-child { padding-bottom: 0; }
+.monthRows { border-top: 1px solid var(--edge); margin-top: 14px; }
+.caption { margin-top: -7px; }
+.value { margin-top: 16px; }
+.capital { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 24px; margin-top: 14px; }
+.capital dl { margin: 0; }
+.capital .rows { border-left: 1px solid var(--edge); padding-left: 22px; }
+.capital .feature strong { font-size: 34px; }
+
+.help { color: var(--quiet); font-size: 13px; }
+.help button {
+  display: inline; min-height: 26px; text-align: left; color: inherit;
+  line-height: 1.4; font-size: inherit; font-weight: 500;
+}
+.help button svg { display: inline; margin-left: 4px; vertical-align: -.12em; }
+.help button:hover, .help button:focus-visible { color: var(--blue); }
+.rates .help { font-size: 12px; }
+.tip {
+  position: fixed; inset: auto; margin: 0; width: max-content;
+  max-width: min(365px, var(--tip-space, calc(100vw - 16px)));
+  max-height: min(70dvh, 460px); overflow: auto; overscroll-behavior: contain;
+  padding: 13px 16px; border-radius: 12px; box-shadow: 0 8px 28px #131c2926;
+  text-align: left; font-size: 13px; font-weight: 450; line-height: 1.5; letter-spacing: normal;
+}
+.tip p + div { margin-top: 10px; }
+
+@media (max-width: 780px) {
+  .grid, .capital { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .card { padding: 17px; }
+  .heading h3 { font-size: 17px; }
+  .rates > div + div { padding-left: 8px; }
+  .rates dd { font-size: 19px; }
+  .value { margin-top: 12px; }
+  .capital .rows { border-left: 0; padding-left: 0; }
+  .capital .rows + .rows { border-top: 1px solid var(--edge); }
+}
+@media (pointer: coarse) {
+  .help button { min-height: 44px; }
+}

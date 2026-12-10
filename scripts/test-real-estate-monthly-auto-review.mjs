@@ -394,7 +394,7 @@ test("email renderer uses financial summary metrics and short needs-review subje
         rentCreditsNeedingReview: 1,
         rentStatus: "needs_review",
         reviewUrl:
-          "https://assetboard.example/real-estate/property-1?reviewMonth=2026-06#monthly-review",
+          "https://assetboard.example/real-estate/property-1/monthly-review?reviewMonth=2026-06",
         status: "blocked",
         targetRent: 1000
       }
@@ -443,7 +443,7 @@ test("email renderer uses closed subject and final metrics for closed months", (
         rentCreditsNeedingReview: 0,
         rentStatus: "ready",
         reviewUrl:
-          "https://assetboard.example/real-estate/property-1?reviewMonth=2026-06#monthly-review",
+          "https://assetboard.example/real-estate/property-1/monthly-review?reviewMonth=2026-06",
         status: "closed",
         targetRent: 1800
       }

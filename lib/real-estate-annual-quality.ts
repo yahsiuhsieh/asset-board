@@ -95,7 +95,7 @@ function getThroughMonthReviewDate(
 }
 
 export function getPortfolioAnnualReportYears(
-  properties: RealEstateAssetDetail[],
+  properties: Pick<RealEstateAssetDetail, "propertyTransactions" | "monthlyReviews">[],
   currentYear = getCurrentYear()
 ): string[] {
   const years = new Set<string>([currentYear]);

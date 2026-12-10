@@ -41,14 +41,14 @@ const benchmarkConfigs: Record<MetricBenchmarkType, BenchmarkConfig> = {
       },
       {
         label: "Strong yield",
-        note: "Attractive income yield if property risk is controlled.",
+        note: "An attractive yield if you keep the property’s risks under control.",
         lower: 0.06,
         upper: 0.08,
         tone: "positive"
       },
       {
         label: "High yield / higher risk",
-        note: "Verify market, tenant, maintenance, and data quality risks.",
+        note: "Review market, tenant, and maintenance risks. Check the data for errors.",
         lower: 0.08,
         upper: Infinity,
         tone: "warning"
@@ -59,11 +59,11 @@ const benchmarkConfigs: Record<MetricBenchmarkType, BenchmarkConfig> = {
     min: 0,
     max: 0.7,
     unavailableLabel: "No benchmark",
-    unavailableNote: "Needs rent collected or monthly rent data.",
+    unavailableNote: "This benchmark uses the property’s target monthly rent.",
     bands: [
       {
         label: "Low expenses",
-        note: "Efficient, but verify tax, insurance, and expense coverage.",
+        note: "Check that recorded expenses include taxes, insurance, and other operating costs.",
         lower: -Infinity,
         upper: 0.25,
         tone: "positive"
@@ -102,7 +102,7 @@ const benchmarkConfigs: Record<MetricBenchmarkType, BenchmarkConfig> = {
     min: -0.05,
     max: 0.15,
     unavailableLabel: "Needs cash invested",
-    unavailableNote: "Enter cash invested before judging owner cash return.",
+    unavailableNote: "Enter your net cash investment.",
     bands: [
       {
         label: "Negative cash return",
@@ -113,7 +113,7 @@ const benchmarkConfigs: Record<MetricBenchmarkType, BenchmarkConfig> = {
       },
       {
         label: "Low",
-        note: "Positive, but weak for a leveraged rental.",
+        note: "A low return for a rental property with a mortgage.",
         lower: 0,
         upper: 0.04,
         tone: "warning"
@@ -134,7 +134,7 @@ const benchmarkConfigs: Record<MetricBenchmarkType, BenchmarkConfig> = {
       },
       {
         label: "High return",
-        note: "Verify risk, one-time income, and data quality.",
+        note: "Review the risks. Check for one-time income and data errors.",
         lower: 0.12,
         upper: Infinity,
         tone: "warning"

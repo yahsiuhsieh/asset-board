@@ -7,7 +7,7 @@ import ts from "typescript";
 
 const require = createRequire(import.meta.url);
 
-async function loadTsModule(pathname) {
+async function loadTsModule(pathname, requireModule = require) {
   const source = await readFile(new URL(pathname, import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -32,7 +32,7 @@ async function loadTsModule(pathname) {
       fetch,
       module,
       process: { env },
-      require
+      require: requireModule
     },
     {
       filename: pathname
@@ -489,6 +489,46 @@ test("property valuation provider allows explicit mock outside production", asyn
 
   assert.equal(result.source, "mock");
   assert.ok(result.value > 0);
+});
+
+test("valuation sync blocks simulation mode and rejects mock results before writes", async () => {
+  let isLiveProvider = false;
+  const calls = [];
+  const query = {
+    select() { return this; },
+    eq() { return this; },
+    single() { return { data: { address: "100 Main St", purchase_price: 500000, current_market_value: 813000 } }; }
+  };
+  const dependencies = {
+    "next/headers": { cookies: async () => new Map() },
+    "@/lib/site-auth": { verifySiteAuthCookie: async () => true },
+    "@/lib/addresses": { normalizePropertyAddress: value => value },
+    "@/lib/supabase/server": { createServerSupabaseClient: () => ({
+      from(table) { calls.push(table); return query; }
+    }) },
+    "@/lib/valuations/property-valuation-usage": {
+      getPropertyValuationUsageStatus: () => ({
+        isLiveProvider, isTrackingAvailable: true, isLimitReached: false,
+        message: isLiveProvider ? null : "Valuation sync is disabled in simulation mode."
+      }),
+      recordPropertyValuationUsage: () => calls.push("usage")
+    },
+    "@/lib/valuations/property-valuation-provider": {
+      fetchPropertyValuation() { calls.push("valuation"); return { source: "mock", value: 518000 }; }
+    }
+  };
+  const { exports: actions } = await loadTsModule("../app/actions/real-estate.ts", name => dependencies[name] ?? {});
+  const sync = () => actions.syncPropertyValuation("property-1", {}, new FormData());
+  const disabled = await sync();
+  assert.equal(disabled.status, "error");
+  assert.match(disabled.message, /simulation mode/);
+  assert.deepEqual(calls, []);
+
+  isLiveProvider = true;
+  const rejected = await sync();
+  assert.equal(rejected.status, "error");
+  assert.match(rejected.message, /Only live valuations/);
+  assert.deepEqual(calls, ["real_estate_properties", "valuation"]);
 });
 
 test("a stored Plaid connection cannot override mock mode", async () => {

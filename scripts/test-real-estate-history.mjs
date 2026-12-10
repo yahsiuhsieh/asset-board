@@ -170,3 +170,18 @@ test("current-date point overrides same-day stale mortgage snapshots", () => {
     }
   ]);
 });
+
+test("cash flow detail reconciles recorded rent, operating expenses and mortgage", () => {
+  const records = [
+    { classification: "rental_income", direction: "credit", postedAt: "2026-06-02", rentPeriodMonth: "2026-05", amount: 2000 },
+    { classification: "expense", direction: "debit", postedAt: "2026-05-15", category: "taxes", amount: 2300 }
+  ];
+  const points = helpers.getMonthlyCashFlowBreakdown([
+    snapshot({ recordedAt: "2026-05-01", metricType: "monthly_rent", value: 1900 }),
+    snapshot({ recordedAt: "2026-06-01", metricType: "monthly_rent", value: 2100 })
+  ], records, { monthlyRent: 1900, monthlyMortgage: 500 });
+  assert.deepEqual(toPlain(points.map(p => [p.date, p.rent, p.rentEstimated, p.operating.taxes, p.mortgage, p.value])), [
+    ["2026-05", 2000, false, 2300, 500, -800],
+    ["2026-06", 2100, true, 0, 500, 1600]
+  ]);
+});

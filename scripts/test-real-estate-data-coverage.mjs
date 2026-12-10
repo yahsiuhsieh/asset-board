@@ -72,9 +72,9 @@ async function loadDataCoverageHelpers() {
   return module.exports;
 }
 
-async function loadMonthlyReviewWorkspace(dataCoverageHelpers) {
+async function loadReviewComponent(name, dataCoverageHelpers) {
   const source = await readFile(
-    new URL("../components/real-estate/MonthlyReviewWorkspace.tsx", import.meta.url),
+    new URL(`../components/real-estate/${name}.tsx`, import.meta.url),
     "utf8"
   );
   const { outputText } = ts.transpileModule(source, {
@@ -115,13 +115,15 @@ async function loadMonthlyReviewWorkspace(dataCoverageHelpers) {
         }
 
         if (specifier === "lucide-react") {
-          return {
-            CheckCircle2: Icon,
-            CircleAlert: Icon,
-            Lock: Icon,
-            RotateCcw: Icon
-          };
+          return new Proxy({}, { get: () => Icon });
         }
+        if (specifier === "./MonthlyReviewSidebar") {
+          return { MonthlyReviewSidebar: ({ children }) => jsxRuntime.jsx("aside", { children }) };
+        }
+        if (specifier === "./ReviewTaskDialog") {
+          return { ReviewTaskDialog: ({ children }) => jsxRuntime.jsx("dialog", { children }) };
+        }
+        if (specifier === "./MonthlyBankCoverage" || specifier === "./BankSyncForm") return {};
 
         if (specifier === "@/app/actions/real-estate") {
           return {
@@ -140,6 +142,8 @@ async function loadMonthlyReviewWorkspace(dataCoverageHelpers) {
               })
           };
         }
+
+        if (specifier === "./detail.module.css" || specifier === "./ClosedMonthLedger" || specifier === "./ReviewMonthSelector") return {};
 
         if (specifier === "@/components/ui/card") {
           const Passthrough = ({ children }) => jsxRuntime.jsx("div", { children });
@@ -192,49 +196,7 @@ async function loadMonthlyReviewWorkspace(dataCoverageHelpers) {
       }
     },
     {
-      filename: "MonthlyReviewWorkspace.tsx"
-    }
-  );
-
-  return module.exports;
-}
-
-async function loadDataCoverageBadge() {
-  const source = await readFile(
-    new URL("../components/real-estate/DataCoverageBadge.tsx", import.meta.url),
-    "utf8"
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      esModuleInterop: true,
-      jsx: ts.JsxEmit.ReactJSX,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020
-    }
-  });
-  const module = { exports: {} };
-
-  vm.runInNewContext(
-    outputText,
-    {
-      exports: module.exports,
-      module,
-      require: (specifier) => {
-        if (specifier === "react/jsx-runtime") {
-          return jsxRuntime;
-        }
-
-        if (specifier === "@/lib/utils") {
-          return {
-            cn: (...values) => values.flat().filter(Boolean).join(" ")
-          };
-        }
-
-        throw new Error(`Unexpected require: ${specifier}`);
-      }
-    },
-    {
-      filename: "DataCoverageBadge.tsx"
+      filename: name + ".tsx"
     }
   );
 
@@ -242,8 +204,9 @@ async function loadDataCoverageBadge() {
 }
 
 const helpers = await loadDataCoverageHelpers();
-const monthlyReviewWorkspace = await loadMonthlyReviewWorkspace(helpers);
-const dataCoverageBadge = await loadDataCoverageBadge();
+const monthlyReviewWorkspace = await loadReviewComponent("MonthlyReviewWorkspace", helpers);
+
+const { MonthlyBankCoverage } = await loadReviewComponent("MonthlyBankCoverage", helpers);
 
 function plain(value) {
   return JSON.parse(JSON.stringify(value));
@@ -325,7 +288,11 @@ function renderMonthlyReviewStatus({
   reviewMonth = "2026-01",
   today
 } = {}) {
-  return reactDomServer.renderToStaticMarkup(
+  const coverage = helpers.getMonthlyDataCoverageAssessment(propertyValue, reviewMonth, today);
+  const band = assessment.status === "closed" ? "" : reactDomServer.renderToStaticMarkup(
+    jsxRuntime.jsx(MonthlyBankCoverage, { assessment: coverage, today })
+  );
+  return band + reactDomServer.renderToStaticMarkup(
     jsxRuntime.jsx(monthlyReviewWorkspace.MonthlyReviewStatusPanel, {
       assessment,
       closeAction: "/close",
@@ -333,7 +300,8 @@ function renderMonthlyReviewStatus({
         message: "",
         status: "idle"
       },
-      property: propertyValue,
+      coverage,
+      monthName: "January",
       reopenAction: "/reopen",
       reopenState: {
         message: "",
@@ -448,13 +416,11 @@ test("completed partial coverage renders the missing range in close status", () 
   });
   const text = textContent(html);
 
-  assert.match(text, /Close Status/);
-  assert.match(text, /Bank Coverage: Needs review/);
-  assert.match(text, /15\/31 days/);
-  assert.match(text, /Missing Jan 16-Jan 31/);
-  assert.match(html, /aria-label="Missing Jan 16-Jan 31"/);
-  assert.match(text, /Open/);
-  assert.doesNotMatch(text, /Synced Jan 1-Jan 15/);
+  assert.match(text, /Month close/);
+  assert.match(text, /Bank coverageMissing sync/);
+  assert.match(text, /15 of 31 days/);
+  assert.match(text, /Awaiting coverage: Jan 16 – Jan 31/);
+  assert.match(html, /<button[^>]*disabled/);
 });
 
 test("open month bank coverage uses a visual bar without extra copy", () => {
@@ -479,17 +445,11 @@ test("open month bank coverage uses a visual bar without extra copy", () => {
   });
   const text = textContent(html);
 
-  assert.match(text, /Bank Coverage/);
-  assert.match(text, /17\/31 days/);
-  assert.match(html, /aria-label="Bank coverage is accumulating for this open month"/);
-  assert.match(html, /width:54\.83870967741935%/);
-  assert.doesNotMatch(html, /width:100%/);
-  assert.doesNotMatch(text, /31\/31 days/);
-  assert.doesNotMatch(text, /Open through May 31/);
-  assert.doesNotMatch(text, /Bank Coverage: In progress/);
-  assert.doesNotMatch(text, /Missing May/);
-  assert.doesNotMatch(text, /Operating Checking/);
-  assert.doesNotMatch(text, /Period/);
+  assert.match(text, /17 of 31 days/);
+  assert.equal((html.match(/<i data-state="covered"/g) ?? []).length, 18); // Legend and 17 days.
+  assert.equal((html.match(/<i data-state="upcoming"/g) ?? []).length, 15);
+  assert.match(html, /aria-label="May 2026, 17 of 31 days covered"/);
+  assert.doesNotMatch(text, /Missing sync/);
 });
 
 test("completed full coverage renders a full month covered bar", () => {
@@ -500,25 +460,10 @@ test("completed full coverage renders a full month covered bar", () => {
   });
   const text = textContent(html);
 
-  assert.match(text, /Bank Coverage: Ready/);
-  assert.match(text, /31\/31 days/);
+  assert.match(text, /31 of 31 days/);
   assert.match(text, /Full month covered/);
-  assert.match(html, /aria-label="Full month covered"/);
-  assert.doesNotMatch(text, /Period/);
-});
-
-test("closed accepted data coverage badge is hidden from customer UI", () => {
-  const html = reactDomServer.renderToStaticMarkup(
-    jsxRuntime.jsx(dataCoverageBadge.DataCoverageBadge, {
-      status: "closed_accepted"
-    })
-  );
-
-  assert.equal(html, "");
-  assert.equal(
-    dataCoverageBadge.getDataCoverageStatusLabel("closed_accepted"),
-    ""
-  );
+  assert.match(text, /Ready to close/);
+  assert.doesNotMatch(html, /<button[^>]*disabled/);
 });
 
 test("closed month close status does not render bank coverage gap UI", () => {
@@ -538,10 +483,10 @@ test("closed month close status does not render bank coverage gap UI", () => {
   });
   const text = textContent(html);
 
-  assert.match(text, /Close Status/);
+  assert.match(text, /Month close/);
   assert.match(text, /Closed/);
   assert.doesNotMatch(text, /accepted/i);
-  assert.doesNotMatch(text, /Bank Coverage/);
+  assert.doesNotMatch(text, /Bank coverage/i);
   assert.doesNotMatch(text, /Operating Checking/);
   assert.doesNotMatch(text, /Missing Jan/);
   assert.doesNotMatch(text, /Full month covered/);
@@ -553,7 +498,7 @@ test("no bank coverage close status is informational", () => {
   });
   const text = textContent(html);
 
-  assert.match(text, /Bank Coverage: No bank/);
+  assert.doesNotMatch(html, /<button[^>]*disabled/);
   assert.match(text, /No bank coverage/);
   assert.match(text, /Ready to close/);
   assert.doesNotMatch(text, /Needs review/);
@@ -583,10 +528,10 @@ test("open month reconnect shows reconnect copy without a coverage bar", () => {
   });
   const text = textContent(html);
 
-  assert.match(text, /Bank Coverage: Needs review/);
+  assert.match(text, /Bank coverageNeeds reconnect/);
   assert.match(text, /Needs reconnect/);
   assert.match(text, /Reconnect account to check coverage/);
-  assert.match(text, /Open/);
+  assert.match(html, /<button[^>]*disabled/);
   assert.doesNotMatch(text, /Missing May/);
   assert.doesNotMatch(text, /\/31 days/);
   assert.doesNotMatch(html, /aria-label="Missing/);

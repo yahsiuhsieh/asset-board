@@ -1,10 +1,9 @@
 import { RealEstateListPage } from "@/components/real-estate/RealEstateListPage";
 import {
   getDefaultPortfolioAnnualReportYear,
-  getPortfolioAnnualQualityResults,
   getPortfolioAnnualReportYears
 } from "@/lib/real-estate-annual-quality";
-import { getRealEstateAssetsWithCoverPhoto } from "@/lib/real-estate";
+import { getPortfolioProperties } from "@/lib/real-estate";
 
 export const dynamic = "force-dynamic";
 
@@ -23,21 +22,16 @@ function getRequestedAnnualReportYear(
 }
 
 export default async function RealEstatePage({ searchParams }: PageProps) {
-  const properties = await getRealEstateAssetsWithCoverPhoto();
+  const properties = await getPortfolioProperties();
   const resolvedSearchParams = await searchParams;
   const annualReportYears = getPortfolioAnnualReportYears(properties);
   const selectedAnnualReportYear = getDefaultPortfolioAnnualReportYear(
     annualReportYears,
     getRequestedAnnualReportYear(resolvedSearchParams)
   );
-  const annualQualityResults = getPortfolioAnnualQualityResults(
-    properties,
-    selectedAnnualReportYear
-  );
 
   return (
     <RealEstateListPage
-      annualQualityResults={annualQualityResults}
       annualReportYear={selectedAnnualReportYear}
       annualReportYears={annualReportYears}
       properties={properties}

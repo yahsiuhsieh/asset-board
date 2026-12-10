@@ -1,11 +1,13 @@
 "use client";
 
+import s from "./settings.module.css";
 import Script from "next/script";
 import { useRouter } from "next/navigation";
 import {
   useActionState,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent
 } from "react";
@@ -22,7 +24,6 @@ import {
 } from "lucide-react";
 
 import {
-  checkAndSyncPlaidBankConnections,
   completePlaidReconnect,
   connectPlaidBank,
   createPlaidLinkToken,
@@ -33,6 +34,7 @@ import {
   type LinkablePlaidBankConnectionsState,
   type RealEstateActionState
 } from "@/app/actions/real-estate";
+import { BankSyncForm } from "./BankSyncForm";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { RealEstateAssetDetail, RealEstateBankConnection } from "@/types/wealth";
@@ -108,47 +110,6 @@ function ConnectionStatusBadge({
   );
 }
 
-function CheckAndSyncButton({ disabled }: { disabled: boolean }) {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button disabled={disabled || pending} type="submit" variant="secondary">
-      <RefreshCw className={cn("h-4 w-4", pending ? "animate-spin" : "")} />
-      {pending ? "Checking" : "Check & Sync"}
-    </Button>
-  );
-}
-
-function CheckAndSyncForm({
-  disabled,
-  onResult,
-  propertyId
-}: {
-  disabled: boolean;
-  onResult: (state: RealEstateActionState) => void;
-  propertyId: string;
-}) {
-  const router = useRouter();
-  const [state, formAction] = useActionState(
-    checkAndSyncPlaidBankConnections.bind(null, propertyId),
-    idleState
-  );
-
-  useEffect(() => {
-    onResult(state);
-
-    if (state.status === "success") {
-      router.refresh();
-    }
-  }, [onResult, router, state]);
-
-  return (
-    <form action={formAction} className="contents">
-      <CheckAndSyncButton disabled={disabled} />
-    </form>
-  );
-}
-
 function getSelectedPlaidAccountIds(metadata: PlaidLinkMetadata): string[] {
   return (metadata.accounts ?? [])
     .map((account) => account.id ?? account.account_id ?? "")
@@ -196,7 +157,7 @@ function RemoveConnectionButton() {
       variant="ghost"
     >
       <Trash2 className="h-4 w-4" />
-      {pending ? "Removing" : "Remove"}
+      {pending ? "Removing" : "Remove account"}
     </Button>
   );
 }
@@ -249,14 +210,15 @@ function RemoveConnectionForm({
 }
 
 function AccountLinkingRequestDialog({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
   return (
-    <div
-      aria-describedby="account-linking-request-description"
-      aria-labelledby="account-linking-request-title"
-      aria-modal="true"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/45 p-4"
-      role="dialog"
-    >
+    <dialog ref={ref} aria-describedby="account-linking-request-description" aria-labelledby="account-linking-request-title"
+      className={s.bankDialog} onCancel={onClose}>
       <div className="w-full max-w-md rounded-lg border border-border bg-card shadow-soft">
         <div className="flex items-start justify-between gap-4 border-b border-border/70 p-5">
           <div>
@@ -298,14 +260,14 @@ function AccountLinkingRequestDialog({ onClose }: { onClose: () => void }) {
           ) : null}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
 export function PlaidConnectionManager({
   property
 }: {
-  property: RealEstateAssetDetail;
+  property: Pick<RealEstateAssetDetail, "id" | "bankConnections">;
 }) {
   const router = useRouter();
   const [isScriptReady, setIsScriptReady] = useState(false);
@@ -338,21 +300,6 @@ export function PlaidConnectionManager({
       setIsScriptReady(true);
     }
   }, []);
-
-  useEffect(() => {
-    if (!isAccountLinkRequestOpen) {
-      return;
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsAccountLinkRequestOpen(false);
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isAccountLinkRequestOpen]);
 
   const handleSyncResult = useCallback((result: RealEstateActionState) => {
     setSyncState(result);
@@ -619,19 +566,49 @@ export function PlaidConnectionManager({
         src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"
         strategy="afterInteractive"
       />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground">
-            {hasDisconnectedAccounts
-              ? `${disconnectedAccountCount} ${disconnectedAccountCount === 1 ? "account needs" : "accounts need"} reconnect before new accounts are added.`
-              : isConnected
-                ? "Check & Sync refreshes connection health and raw bank transactions. Closed monthly reviews are not changed unless reopened."
-                : "Connect the accounts that receive rent deposits or pay property expenses."}
-          </p>
+      {isConnected ? (
+        <div className="grid gap-2">
+          {connectedAccounts.map((connection) => (
+            <div
+              className={s.account} key={connection.id}>
+              <div className={s.accountHeader}>
+                <span className={s.bankIcon}><Landmark size={19}/></span>
+                <div><strong>{connection.accountName}</strong><p>{connection.institutionName ?? "Bank account"} · {formatLastFour(connection.lastFour)}</p></div>
+                <ConnectionStatusBadge status={connection.status}/>
+              </div>
+              <small>Last check &amp; sync: {formatConnectionTimestamp(connection.lastSyncedAt)}</small>
+              <div className={s.accountActions}>
+                {connection.status !== "active" ? (
+                  <Button
+                    className="w-fit shadow-sm"
+                    disabled={isDisabled}
+                    onClick={() => void openPlaidReconnect(connection)}
+                    size="sm"
+                    type="button"
+                  >
+                    <RefreshCw
+                      className={cn(
+                        "h-4 w-4",
+                        reconnectingConnectionId === connection.id ? "animate-spin" : ""
+                      )}
+                    />
+                    {reconnectingConnectionId === connection.id
+                      ? "Reconnecting"
+                      : "Reconnect"}
+                  </Button>
+                ) : null}
+                <RemoveConnectionForm connection={connection} propertyId={property.id} />
+              </div>
+            </div>
+          ))}
         </div>
-        <div className="grid grid-flow-col auto-cols-max items-center gap-2 justify-start sm:justify-end">
+      ) : null}
+
+      <div className="grid gap-2">
+        {!isConnected && <p className="text-sm text-muted-foreground">Connect the accounts that receive rent deposits or pay property expenses.</p>}
+        <div className="flex flex-wrap items-center gap-2">
           {isConnected ? (
-            <CheckAndSyncForm
+            <BankSyncForm
               disabled={isBankActionPending}
               onResult={handleSyncResult}
               propertyId={property.id}
@@ -771,55 +748,6 @@ export function PlaidConnectionManager({
         >
           {syncState.message}
         </p>
-      ) : null}
-
-      {isConnected ? (
-        <div className="grid gap-2">
-          {connectedAccounts.map((connection) => (
-            <div
-              className="flex flex-col gap-2 rounded-md border border-border bg-secondary p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
-              key={connection.id}
-            >
-              <div>
-                <p className="font-semibold">{connection.accountName}</p>
-                <p className="mt-1 text-muted-foreground">
-                  {connection.institutionName ?? "Connected account"}
-                </p>
-                <p className="mt-2 text-xs font-medium text-muted-foreground">
-                  Last check & sync: {formatConnectionTimestamp(connection.lastSyncedAt)}
-                </p>
-              </div>
-              <div className="flex flex-col gap-2 sm:items-end">
-                <div className="flex flex-wrap gap-2 sm:justify-end">
-                  <ConnectionStatusBadge status={connection.status} />
-                  <span className="inline-flex h-7 w-fit items-center rounded-full border border-border bg-card px-2.5 text-xs font-semibold text-muted-foreground shadow-sm">
-                    {formatLastFour(connection.lastFour)}
-                  </span>
-                </div>
-                {connection.status !== "active" ? (
-                  <Button
-                    className="w-fit shadow-sm"
-                    disabled={isDisabled}
-                    onClick={() => void openPlaidReconnect(connection)}
-                    size="sm"
-                    type="button"
-                  >
-                    <RefreshCw
-                      className={cn(
-                        "h-4 w-4",
-                        reconnectingConnectionId === connection.id ? "animate-spin" : ""
-                      )}
-                    />
-                    {reconnectingConnectionId === connection.id
-                      ? "Reconnecting"
-                      : "Reconnect"}
-                  </Button>
-                ) : null}
-                <RemoveConnectionForm connection={connection} propertyId={property.id} />
-              </div>
-            </div>
-          ))}
-        </div>
       ) : null}
 
       {state.message ? (

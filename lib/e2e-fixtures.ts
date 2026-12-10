@@ -1,4 +1,5 @@
 import type {
+  Asset,
   RealEstateAsset,
   RealEstateAssetDetail,
   RealEstateExpenseCategory,
@@ -22,10 +23,6 @@ export function isAssetBoardE2EFixtureMode(): boolean {
   return isEnabled;
 }
 
-function makePostedDate(month: string, day: number): string {
-  return `${fixtureYear}-${month}-${String(day).padStart(2, "0")}`;
-}
-
 function makeMonthlyReviews(assetId: string, startMonth = 1) {
   return fixtureMonths.slice(startMonth - 1).map((month) => ({
     id: `${assetId}-review-${month}`,
@@ -40,23 +37,23 @@ function makeRentTransactions({
   accountName,
   assetId,
   monthlyRent,
-  startMonth = 1
+  periods
 }: {
   accountName: string;
   assetId: string;
   monthlyRent: number;
-  startMonth?: number;
+  periods: string[];
 }): RealEstatePropertyTransaction[] {
-  return fixtureMonths.slice(startMonth - 1).map((month) => ({
-    id: `${assetId}-rent-${month}`,
+  return periods.map((period) => ({
+    id: `${assetId}-rent-${period}`,
     assetId,
-    rawBankTransactionId: `${assetId}-raw-rent-${month}`,
+    rawBankTransactionId: `${assetId}-raw-rent-${period}`,
     bankConnectionId: `${assetId}-bank`,
     provider: "plaid",
-    providerTransactionId: `${assetId}-provider-rent-${month}`,
+    providerTransactionId: `${assetId}-provider-rent-${period}`,
     accountId: `${assetId}-operating`,
     accountName,
-    postedAt: makePostedDate(month, 5),
+    postedAt: `${period}-05`,
     description: "Tenant Rent Payment",
     originalDescription: "ACH CREDIT TENANT RENT",
     memo: null,
@@ -64,7 +61,7 @@ function makeRentTransactions({
     direction: "credit",
     classification: "rental_income",
     category: null,
-    rentPeriodMonth: `${fixtureYear}-${month}-01`,
+    rentPeriodMonth: `${period}-01`,
     note: null
   }));
 }
@@ -72,11 +69,11 @@ function makeRentTransactions({
 function makeExpenseTransactions({
   accountName,
   assetId,
-  startMonth = 1
+  periods
 }: {
   accountName: string;
   assetId: string;
-  startMonth?: number;
+  periods: string[];
 }): RealEstatePropertyTransaction[] {
   const expensePattern: Array<{
     amount: number;
@@ -110,19 +107,19 @@ function makeExpenseTransactions({
     }
   ];
 
-  return fixtureMonths.slice(startMonth - 1).map((month, index) => {
+  return periods.map((period, index) => {
     const expense = expensePattern[index % expensePattern.length];
 
     return {
-      id: `${assetId}-expense-${month}`,
+      id: `${assetId}-expense-${period}`,
       assetId,
-      rawBankTransactionId: `${assetId}-raw-expense-${month}`,
+      rawBankTransactionId: `${assetId}-raw-expense-${period}`,
       bankConnectionId: `${assetId}-bank`,
       provider: "plaid",
-      providerTransactionId: `${assetId}-provider-expense-${month}`,
+      providerTransactionId: `${assetId}-provider-expense-${period}`,
       accountId: `${assetId}-operating`,
       accountName,
-      postedAt: makePostedDate(month, expense.day),
+      postedAt: `${period}-${expense.day}`,
       description: expense.description,
       originalDescription: expense.description.toUpperCase(),
       memo: null,
@@ -224,6 +221,10 @@ function makeProperty({
   startMonth?: number;
 }): RealEstateAssetDetail {
   const accountName = `${name} Operating Checking`;
+  const periods = fixtureMonths.slice(startMonth - 1).map(month => `${fixtureYear}-${month}`);
+  if (purchasedAt < `${fixtureYear}-01-01`) {
+    periods.push("2025-12");
+  }
 
   return {
     id: propertyId,
@@ -265,12 +266,12 @@ function makeProperty({
         accountName,
         assetId: propertyId,
         monthlyRent,
-        startMonth
+        periods
       }),
       ...makeExpenseTransactions({
         accountName,
         assetId: propertyId,
-        startMonth
+        periods
       })
     ].sort((left, right) => right.postedAt.localeCompare(left.postedAt)),
     bankConnections: [
@@ -422,4 +423,16 @@ export function getE2ERealEstateAssetDetail(
 
 export function getE2ERealEstateTransactionRules(): RealEstateTransactionRule[] {
   return fixtureRules.map((rule) => ({ ...rule }));
+}
+
+export function getOverviewSampleAssets(): Exclude<Asset, RealEstateAsset>[] {
+  if (!isAssetBoardE2EFixtureMode()) return [];
+  return [
+    { id: "e2e-vti", type: "stock", name: "Vanguard Total Stock Market ETF", ticker: "VTI", shares: 300, averageCost: 250, currentPrice: 280, value: 84000 },
+    { id: "e2e-aapl", type: "stock", name: "Apple", ticker: "AAPL", shares: 200, averageCost: 220, currentPrice: 250, value: 50000 },
+    { id: "e2e-msft", type: "stock", name: "Microsoft", ticker: "MSFT", shares: 50, averageCost: 350, currentPrice: 400, value: 20000 },
+    { id: "e2e-btc", type: "crypto", name: "Bitcoin", symbol: "BTC", quantity: 0.3, averageCost: 80000, currentPrice: 90000, value: 27000 },
+    { id: "e2e-eth", type: "crypto", name: "Ethereum", symbol: "ETH", quantity: 3, averageCost: 2500, currentPrice: 3000, value: 9000 },
+    { id: "e2e-car", type: "car", name: "2022 Toyota RAV4", make: "Toyota", model: "RAV4", year: 2022, value: 32000, loanBalance: 12000 }
+  ];
 }
