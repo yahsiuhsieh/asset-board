@@ -3,6 +3,8 @@ import { getPortfolioProperties } from "@/lib/real-estate";
 
 import { getOverviewSampleAssets } from "@/lib/e2e-fixtures";
 
+export const metadata = { title: "Household overview" };
+
 export const dynamic = "force-dynamic";
 
 export default async function Home() {

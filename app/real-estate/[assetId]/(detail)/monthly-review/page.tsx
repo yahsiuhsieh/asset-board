@@ -7,6 +7,12 @@ import { getPropertyOptions, getPropertyPageData } from "@/lib/real-estate";
 import { getMonthlyDataCoverageAssessment } from "@/lib/real-estate-data-coverage";
 import { getMonthlyReviewAssessment } from "@/lib/real-estate-monthly-review";
 
+import { getPropertyPageMetadata } from "../../property-metadata";
+
+export function generateMetadata({ params }: { params: Promise<{ assetId: string }> }) {
+  return getPropertyPageMetadata(params, "Monthly Review");
+}
+
 export default async function MonthlyReviewPage({ params, searchParams }: {
   params: Promise<{ assetId: string }>;
   searchParams: Promise<QueryParams>;

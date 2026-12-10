@@ -6,6 +6,8 @@ import { assetMarketValue, calculateMonthlyNetCashFlow, calculatePropertyEquity,
 import type { PortfolioScene } from "@/lib/portfolio-scenes";
 import type { Asset, AssetType, RealEstateAsset } from "@/types/wealth";
 import { OverviewAssetClasses, type OverviewClass } from "./OverviewAssetClasses";
+import { PageHeader } from "@/components/layout/PageHeader";
+import pageStyles from "@/components/layout/page-header.module.css";
 import s from "./overview.module.css";
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -91,8 +93,10 @@ export function OverviewDashboard({ assets, sampleClasses }: { assets: OverviewA
     });
   }
   groups.sort((a,b) => b.share - a.share);
-  return <div className={s.page}><div className={s.top}><h1>Household overview</h1>
-    <span><CalendarDays size={16}/>As of {new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span></div>
+  return <div className={`${pageStyles.frame} ${s.page}`}>
+    <PageHeader title="Household overview" description={<p><CalendarDays size={16} aria-hidden="true"/>
+      <span>As of {new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+    </p>}/>
     <section className={s.hero} aria-label="Household balances"><div><p>Tracked net worth</p><strong className={s.big}>{money(netWorth)}</strong>
       <span className={s.scope}>{onlyProperties ? <Building2 size={16}/> : <Info size={16}/>}
         {onlyProperties ? (gross > 0 ? "Real estate · 100% of tracked assets" : "Real estate") : sampleClasses.length ? "Includes sample stocks, crypto and vehicles." : groups.length + " tracked asset classes"}</span></div>

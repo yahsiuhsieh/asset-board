@@ -10,6 +10,8 @@ import { PropertyValueMarker } from "./PropertyValueMarker";
 import { FinancialMetricLabel } from "./FinancialMetricLabel";
 import { AddPropertyDialog } from "./AddPropertyDialog";
 import { PortfolioYearSelect } from "./PortfolioYearSelect";
+import { PageHeader } from "@/components/layout/PageHeader";
+import pageStyles from "@/components/layout/page-header.module.css";
 import s from "./portfolio.module.css";
 
 interface PropertyRow {
@@ -97,14 +99,11 @@ export function PortfolioWorkspace({ properties, totals, year, years }: {
   }
 
   const locality = selected?.address.split(",").slice(1).join(",").replace(/,?\s*\d{5}(?:-\d{4})?$/, "").trim();
-  return <div className={s.frame}>
+  return <div className={pageStyles.frame}>
+    <PageHeader title="Property portfolio" description={selected && <p aria-live="polite"><MapPin size={16} aria-hidden="true"/>
+      <span>{[selected.name, locality || selected.address].filter(Boolean).join(" · ")}</span>
+    </p>}/>
     <section className={s.hero}>
-      <div className={s.title}>
-        <h1>Property portfolio</h1>
-        {selected && <p aria-live="polite"><MapPin size={16} />
-          {[selected.name, locality || selected.address].filter(Boolean).join(" · ")}
-        </p>}
-      </div>
       <div className={s.viewport} style={{ aspectRatio: properties[0]?.scene?.aspect ?? 3.25 }}>
         {previous && <Scene key={previous.id} property={previous} />}
         <Scene key={selected?.id} property={selected} />

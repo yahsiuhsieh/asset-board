@@ -4,6 +4,8 @@ import {
   getRealEstateTransactionRules
 } from "@/lib/real-estate";
 
+export const metadata = { title: "Transaction rules" };
+
 export const dynamic = "force-dynamic";
 
 export default async function RealEstateRulesPage() {

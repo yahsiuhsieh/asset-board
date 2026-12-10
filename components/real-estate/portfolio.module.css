@@ -37,6 +37,9 @@
 .header nav { background: transparent; box-shadow: none; border: 0; padding: 0; }
 .header nav a { min-height: 44px; border-radius: 12px; color: var(--quiet); }
 .header nav a[aria-current="page"] { background: var(--soft); color: var(--ink); }
+@media (hover: hover) {
+  .header nav a:not([aria-current]):hover { color: var(--blue); text-decoration: underline; text-underline-offset: 4px; }
+}
 .pendingLink {
   position: absolute; inset: auto 12px 3px; height: 2px; border-radius: 1px;
   background: var(--blue);
@@ -51,10 +54,6 @@
 }
 .header button:active { transform: scale(.97); }
 
-.frame {
-  width: min(var(--frame-width), calc(100% - 2 * var(--gutter)));
-  margin: clamp(14px, 2vw, 20px) auto 0;
-}
 .hero { position: relative; }
 .viewport {
   position: relative; isolation: isolate; container-type: size; overflow: hidden; border-radius: 20px;
@@ -76,11 +75,7 @@
 }
 :global(.dark) .photo { filter: brightness(.82) saturate(.88); }
 .emptyScene { position: absolute; top: 47%; left: 49%; width: 92px; height: 92px; color: #c3cbd76b; transform: translate(-50%, -50%); }
-.title, .credit { position: absolute; z-index: 2; }
-.title { left: var(--gutter); top: 25px; color: white; text-shadow: 0 2px 10px #0c121eca; }
-.title h1 { font-size: clamp(34px, 3.35vw, 50px); line-height: 1.08; font-weight: 550; letter-spacing: -.055em; }
-.title p { display: flex; align-items: center; gap: 6px; margin-top: 9px; font-size: 15px; font-weight: 550; }
-.credit { right: var(--gutter); bottom: 21px; padding: 3px 7px; border-radius: 5px; background: #171a20d9; color: #fff; font-size: 12px; }
+.credit { position: absolute; z-index: 2; right: var(--gutter); bottom: 21px; padding: 3px 7px; border-radius: 5px; background: #171a20d9; color: #fff; font-size: 12px; }
 .summary {
   --gain: #a8eac6; --loss: #ffb7ba; --edge: #ffffff42;
   position: absolute; top: 24px; right: var(--gutter); width: min(31%, 348px);
@@ -208,8 +203,6 @@
   .header nav { order: 3; width: 100%; }
   .header nav a { flex: 1; justify-content: center; padding-inline: 4px; }
   .viewport { border-radius: 14px; }
-  .title { position: static; color: var(--ink); text-shadow: none; margin-bottom: 12px; }
-  .title p { color: var(--quiet); }
   .credit { right: 6px; bottom: 4px; font-size: 10px; padding: 1px 4px; }
   .bodyGrid { padding-top: 14px; gap: 14px; }
   .columns { display: none; }

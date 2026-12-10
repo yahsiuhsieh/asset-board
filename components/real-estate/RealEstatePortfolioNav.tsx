@@ -28,7 +28,7 @@ export function RealEstatePortfolioNav({ pathname, reportYear }: {
       {links.map(({ href, label }) => (
         <Link key={href}
           aria-label={label}
-          className="relative inline-flex items-center px-3 text-sm font-semibold transition-colors hover:bg-secondary"
+          className="relative inline-flex items-center px-3 text-sm font-semibold transition-colors"
           href={href === "/real-estate/annual-report" && reportYear ? { pathname: href, query: { year: reportYear } } : href}
           aria-current={href === active ? "page" : undefined}>
           {label}<PendingLinkIndicator/>

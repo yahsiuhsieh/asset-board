@@ -5,7 +5,7 @@ import { getExternalMapUrl } from "@/lib/maps";
 import { getCurrentMonth } from "@/lib/months";
 import type { PortfolioScene } from "@/lib/portfolio-scenes";
 import type { RealEstateAsset } from "@/types/wealth";
-import { PropertyBreadcrumb, PropertyPageNav } from "./PropertyPageNav";
+import { PropertyBreadcrumb, PropertyPageNav, PropertyPageTitle } from "./PropertyPageNav";
 import { PropertySettingsLink } from "./PropertySettingsLink";
 import { PropertyValueMarker } from "./PropertyValueMarker";
 import { PropertyImage } from "./PropertyImage";
@@ -36,7 +36,7 @@ export function PropertyDetailLayout({ property, scene, children }: {
           <div className={s.scrim}/>
         </>}
         <div className={s.identity}><span className={s.badge}>{property.rentalStatus === "vacant" ? "Vacant" : "Rented"}</span>
-          <h2>{property.name}</h2>
+          <PropertyPageTitle name={property.name}/>
           <a href={externalMapUrl} rel="noreferrer" target="_blank"><MapPin size={16}/>{property.address} ↗</a>
         </div>
         <PropertySettingsLink assetId={property.id}/>

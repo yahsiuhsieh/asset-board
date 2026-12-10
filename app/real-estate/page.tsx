@@ -2,6 +2,8 @@ import { firstParam } from "@/lib/query-params";
 import { RealEstateListPage } from "@/components/real-estate/RealEstateListPage";
 import { getPortfolioProperties } from "@/lib/real-estate";
 
+export const metadata = { title: "Property portfolio" };
+
 export const dynamic = "force-dynamic";
 
 interface PageProps {

@@ -11,6 +11,8 @@ import { expenseCategoryLabels } from "@/lib/real-estate-expenses";
 import type { RealEstateTransactionRule as Rule } from "@/types/wealth";
 import { ChoiceField } from "./PropertySettingsFields";
 import fields from "./settings.module.css";
+import { PageHeader } from "@/components/layout/PageHeader";
+import pageStyles from "@/components/layout/page-header.module.css";
 import s from "./rules.module.css";
 
 type Property = { id: string; name: string };
@@ -36,12 +38,14 @@ function RuleDialog({ modal, properties, onDismiss, onSaved }: {
     const dialog = ref.current;
     const opener = document.activeElement;
     dialog?.showModal();
-    dialog?.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
+    const opensKeyboard = !deleting && window.matchMedia("(pointer: coarse)").matches;
+    const focusTarget = opensKeyboard ? "[data-touch-focus]" : "[data-initial-focus]";
+    dialog?.querySelector<HTMLElement>(focusTarget)?.focus();
     return () => {
       dialog?.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
-  }, []);
+  }, [deleting]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,7 +82,7 @@ function RuleDialog({ modal, properties, onDismiss, onSaved }: {
     <form onSubmit={submit} aria-busy={pending}>
       <div className={s.dialogHeader}>
         <h2 id={titleId}>{title}</h2>
-        <button className={s.iconButton} type="button" aria-label="Close dialog" disabled={pending} onClick={onDismiss}><X size={18}/></button>
+        <button className={s.iconButton} type="button" aria-label="Close dialog" data-touch-focus disabled={pending} onClick={onDismiss}><X size={18}/></button>
       </div>
       {rule && <input type="hidden" name="ruleId" value={rule.id}/>}
       {deleting ? <p className={s.deletePrompt}>Permanently delete “{rule?.name}”? This action cannot be undone.</p> :
@@ -167,11 +171,12 @@ export function TransactionRulesPage({properties, rules}: {properties: Property[
     }
     setModal(null);
   }
-  return <div className={s.page} data-testid="transaction-rules-page">
-    <div className={s.heading}>
-      <div><h1>Transaction rules</h1><p>Classify matching bank debits during sync and monthly review.</p></div>
-      <button ref={newButton} className={s.primary} aria-haspopup="dialog" onClick={() => setModal({kind:"create"})}><Plus/> New rule</button>
-    </div>
+  return <div className={`${pageStyles.frame} ${s.page}`} data-testid="transaction-rules-page">
+    <PageHeader
+      title="Transaction rules"
+      description={<p>Classify matching bank debits during sync and monthly review.</p>}
+      actions={<button ref={newButton} className={s.primary} aria-haspopup="dialog" onClick={() => setModal({kind:"create"})}><Plus/> New rule</button>}
+    />
     <section className={s.panel} aria-label="Saved rules">
       <div className={s.toolbar}>
         <h2>Saved rules</h2>

@@ -74,10 +74,9 @@ test.describe("real estate browser smoke", () => {
 
     await expect(page).toHaveURL(/\/real-estate\/e2e-cedar-park-duplex/);
     await expect(page.getByTestId("property-detail-page")).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Property overview" })
-    ).toBeVisible();
-    const propertyName = page.getByRole("heading", { name: "Cedar Park Duplex", exact: true });
+    const propertyName = page.getByRole("heading", { name: /^Cedar Park Duplex/, level: 1 });
+    await expect(propertyName).toHaveAccessibleName("Cedar Park Duplex — Performance");
+    await expect(page).toHaveTitle("Performance — Cedar Park Duplex | AssetBoard");
     const titleSize = isMobile ? "38px" : "62px";
     await expect(propertyName).toHaveCSS("font-size", titleSize);
     await expect(
@@ -85,7 +84,7 @@ test.describe("real estate browser smoke", () => {
     ).toBeVisible();
     await expect(page.getByText("Performance Trends")).toBeVisible();
     const settings = page.getByRole("link", { name: "Property settings", exact: true });
-    const hero = page.locator("section").filter({ has: page.getByRole("heading", { name: "Cedar Park Duplex", exact: true }) });
+    const hero = page.locator("section").filter({ has: propertyName });
     const height = await hero.evaluate(el => getComputedStyle(el).height);
     await expect(settings).toHaveText("");
     await expect(settings.locator("svg")).toBeVisible();
@@ -95,7 +94,9 @@ test.describe("real estate browser smoke", () => {
     await expect(page.locator("#monthly-review, #financial-details")).toHaveCount(0);
     await page.getByRole("link", { name: "Open monthly review" }).click();
     await expect(nav.getByRole("link", { name: "Monthly Review" })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("heading", { name: "Monthly Review" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Monthly Review", exact: true })).toBeVisible();
+    await expect(propertyName).toHaveAccessibleName("Cedar Park Duplex — Monthly Review");
+    await expect(page).toHaveTitle("Monthly Review — Cedar Park Duplex | AssetBoard");
     await expect(hero).toHaveAttribute("data-fixture-mounted", "true");
     await expect(hero).toHaveCSS("height", height);
     await expect(propertyName).toHaveCSS("font-size", titleSize);
@@ -120,7 +121,9 @@ test.describe("real estate browser smoke", () => {
     await nav.getByRole("link", { name: "Financial Details" }).click();
     await expect(page).toHaveURL(/financial-details\?.*reviewMonth=2026-06/);
     await expect(page.locator("#monthly-review")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Financial Details" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Financial Details", exact: true })).toBeVisible();
+    await expect(propertyName).toHaveAccessibleName("Cedar Park Duplex — Financial Details");
+    await expect(page).toHaveTitle("Financial Details — Cedar Park Duplex | AssetBoard");
     await expect(hero).toHaveCSS("height", height);
     await expect(propertyName).toHaveCSS("font-size", titleSize);
     await expect(settings).toHaveText("");
@@ -389,7 +392,7 @@ test.describe("real estate browser smoke", () => {
     await expect(details).toHaveAttribute("href", "/real-estate/e2e-cedar-park-duplex?annualReportYear=2025");
     await details.click();
     await page.getByRole("link", { name: "Financial Details", exact: true }).click();
-    const financials = page.getByRole("heading", { name: "Financial Details" }).locator("xpath=ancestor::section[1]");
+    const financials = page.getByRole("heading", { name: "Financial Details", exact: true }).locator("xpath=ancestor::section[1]");
     await expect(financials).toBeVisible();
     await expect(financials).not.toContainText(/YTD|2025 totals/i);
     await expect(financials.getByRole("button", { name: "Estimated monthly cash flow info" })).toBeVisible();
@@ -517,7 +520,7 @@ test.describe("real estate browser smoke", () => {
     }
   });
 
-  test("property navigation, property form and theme work with a keyboard", async ({ page }) => {
+  test("property navigation, property form and theme work with a keyboard", async ({ page, isMobile }) => {
     await page.goto("/real-estate?annualReportYear=2026");
     const townhome = page.getByRole("link", { name: "View Round Rock Townhome details" });
     await page.getByRole("link", { name: "View Cedar Park Duplex details" }).press("Tab");
@@ -530,7 +533,12 @@ test.describe("real estate browser smoke", () => {
     const add = page.getByRole("button", { name: "Add property", exact: true });
     await add.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Add property" });
-    await expect(dialog.getByLabel("Property name")).toBeVisible();
+    const newPropertyName = dialog.getByLabel("Property name");
+    await expect(newPropertyName).toBeVisible();
+    if (isMobile) {
+      await expect(newPropertyName).toHaveCSS("font-size", "16px");
+      expect((await newPropertyName.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
     await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
     await expect(add).toBeFocused();
@@ -647,12 +655,34 @@ test.describe("real estate browser smoke", () => {
       }
       await expectNoHorizontalOverflow(page);
     }
+    if (isMobile) {
+      const viewport = page.viewportSize()!;
+      await page.setViewportSize({ ...viewport, width: 320 });
+      await nav.getByRole("button", { name: "Transaction Appendix" }).tap();
+      const appendix = report.getByRole("region", { name: "Transaction Appendix" });
+      const firstRow = appendix.locator("tbody tr").first();
+      const sizes = await firstRow.evaluate((row: HTMLTableRowElement) => {
+        row.cells[3].textContent = "Westfield Garden Residences Building Twelve";
+        return [...row.cells].map(cell => {
+          const bounds = cell.getBoundingClientRect();
+          return { width: bounds.width, bottom: bounds.bottom, top: bounds.top };
+        });
+      });
+      expect(sizes[0].width).toBeGreaterThan(100);
+      expect(sizes[1].width).toBeGreaterThan(100);
+      expect(sizes[3].bottom).toBeLessThanOrEqual(sizes[0].top);
+      await expectNoHorizontalOverflow(page);
+      await page.setViewportSize(viewport);
+    }
     await page.emulateMedia({ media: "print" });
     await expect(report.getByRole("region", { name: "Executive Summary" })).toBeVisible();
     await expect(report.getByText("Property & ownership").first()).toBeVisible();
     await expect(report.getByText("Property & ownership").last()).toBeVisible();
     await expect(page.getByRole("banner")).toBeHidden();
     await expect(nav).toBeHidden();
+    await expect(report.getByRole("heading", { name: "Annual report", level: 1 })).toHaveCSS("font-size", "36px");
+    await expect(report.getByTestId("annual-report-preview-csv-button")).toBeHidden();
+    await expect(report.getByRole("button", { name: "Print / Save PDF" })).toBeHidden();
     await expect(report.getByRole("heading", { name: "By category", exact: true })).toBeVisible();
     await expect(report.getByRole("heading", { name: "By property", exact: true })).toBeVisible();
     await expect(report.getByRole("table", { name: "Expense category breakdown" })).toBeVisible();
@@ -711,6 +741,12 @@ test.describe("real estate browser smoke", () => {
     await page.addInitScript(() => localStorage.setItem("assetboard-sidebar-open", "true"));
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const banner = page.getByRole("banner");
+    const viewportWidth = page.viewportSize()!.width;
+    const expectedFontSize = Math.min(44, Math.max(32, viewportWidth * 0.035));
+    const topGap = viewportWidth <= 760 ? 20 : 32;
+    const gutter = Math.min(52, Math.max(16, viewportWidth * 0.03));
+    const leftEdge = Math.max(gutter, (viewportWidth - 1240) / 2);
     await expect(nav.getByRole("link")).toHaveCount(4);
     await expect(page.getByRole("button", { name: /sidebar/i })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
@@ -720,9 +756,17 @@ test.describe("real estate browser smoke", () => {
     ]) {
       const link = nav.getByRole("link", { name: label, exact: true });
       await link.press("Enter");
-      await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
+      const title = page.getByRole("heading", { name: heading, exact: true, level: 1 });
+      await expect(title).toBeVisible();
       await expect(link).toHaveAttribute("aria-current", "page");
-      await expect(page.getByRole("banner").getByRole("button", { name: /Switch to (dark|light) mode/ })).toBeVisible();
+      await expect(banner.getByRole("button", { name: /Switch to (dark|light) mode/ })).toBeVisible();
+      await expect(title).toHaveCSS("font-weight", "620");
+      const fontSize = await title.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+      expect(Math.abs(fontSize - expectedFontSize)).toBeLessThan(0.1);
+      const titleBox = (await title.boundingBox())!;
+      const bannerBox = (await banner.boundingBox())!;
+      expect(Math.abs(titleBox.x - leftEdge)).toBeLessThanOrEqual(1);
+      expect(Math.abs(titleBox.y - bannerBox.y - bannerBox.height - topGap)).toBeLessThanOrEqual(1);
       await expectNoHorizontalOverflow(page);
     }
   });
@@ -795,7 +839,7 @@ test.describe("real estate browser smoke", () => {
     expect(writes).toEqual([]);
   });
 
-  test("transaction rules filters, dialogs and keyboard actions", async ({ page }) => {
+  test("transaction rules filters, dialogs and keyboard actions", async ({ page, isMobile }) => {
     const writes: string[] = [];
     page.on("request", req => { if (req.method() === "POST") writes.push(req.url()); });
     await page.goto("/real-estate/rules");
@@ -823,7 +867,12 @@ test.describe("real estate browser smoke", () => {
     await expect(confirmation.getByRole("button", {name:"Cancel"})).toBeFocused();
     await confirmation.getByRole("button", {name:"Cancel"}).click();
     await page.getByRole("button", {name:"New rule"}).click();
-    await expect(page.getByLabel("Rule name")).toBeFocused();
+    if (isMobile) {
+      await expect(page.getByRole("button", { name: "Close dialog", exact: true })).toBeFocused();
+      await expect(page.getByLabel("Rule name")).toHaveCSS("font-size", "16px");
+    } else {
+      await expect(page.getByLabel("Rule name")).toBeFocused();
+    }
     await expect(page.getByRole("button", {name:"Create rule"})).toBeVisible();
     await page.keyboard.press("Escape");
     await expectNoHorizontalOverflow(page);

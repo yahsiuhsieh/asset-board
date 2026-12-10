@@ -7,7 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AssetBoard",
+  title: { default: "AssetBoard", template: "%s | AssetBoard" },
   description: "A calm personal asset dashboard."
 };
 

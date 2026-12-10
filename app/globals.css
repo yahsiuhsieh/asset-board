@@ -66,6 +66,16 @@ body {
     hsl(var(--background));
 }
 
+@media screen and (max-width: 760px), screen and (pointer: coarse) {
+  /* Keep mobile form controls readable when the keyboard opens. */
+  body :is(input, textarea, select):not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"], [type="image"]) {
+    font-size: 16px;
+  }
+  body :is(input, select):not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"], [type="image"]) {
+    min-height: 44px;
+  }
+}
+
 @page {
   size: letter;
   margin: 0;

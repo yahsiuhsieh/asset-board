@@ -22,12 +22,20 @@ export function usePropertySection(): PropertySection {
 }
 
 export function PropertyBreadcrumb({ defaultYear }: { defaultYear: string }) {
+  const section = usePropertySection();
+  const current = pages.find(page => page.id === section)!;
   const year = useSearchParams().get("annualReportYear");
   const annualReportYear = year && /^[1-9]\d{3}$/.test(year) ? year : defaultYear;
   return <div className={s.crumb}>
     <Link href={{ pathname: "/real-estate", query: { annualReportYear } }}><ArrowLeft size={15}/> Property portfolio</Link>
-    <span aria-hidden="true">/</span><h1>Property overview</h1>
+    <span aria-hidden="true">/</span><span aria-current="page">{current.label}</span>
   </div>;
+}
+
+export function PropertyPageTitle({ name }: { name: string }) {
+  const section = usePropertySection();
+  const current = pages.find(page => page.id === section)!;
+  return <h1>{name}<span className="sr-only"> — {current.label}</span></h1>;
 }
 
 export function PropertyPageNav({ assetId }: { assetId: string }) {

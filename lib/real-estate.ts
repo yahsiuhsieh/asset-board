@@ -675,6 +675,15 @@ async function loadPropertyDetail(assetId: string, section?: DetailSection, revi
   };
 }
 
+export async function getPropertyName(assetId: string): Promise<string | null> {
+  if (isAssetBoardE2EFixtureMode()) {
+    return getE2ERealEstateAssetDetail(assetId)?.name ?? null;
+  }
+
+  const [row] = await getPropertyRows(assetId);
+  return row ? getRelatedAsset(row).name : null;
+}
+
 export async function getPropertyDisplay(assetId: string) {
   if (isAssetBoardE2EFixtureMode()) {
     const property = getE2ERealEstateAssetDetail(assetId);

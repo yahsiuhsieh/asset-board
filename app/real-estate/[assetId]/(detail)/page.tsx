@@ -5,6 +5,12 @@ import { firstParam, type QueryParams } from "@/lib/query-params";
 import { getPropertyPageData } from "@/lib/real-estate";
 import { getDefaultPortfolioAnnualReportYear, getPortfolioAnnualReportYears } from "@/lib/real-estate-annual-quality";
 
+import { getPropertyPageMetadata } from "../property-metadata";
+
+export function generateMetadata({ params }: { params: Promise<{ assetId: string }> }) {
+  return getPropertyPageMetadata(params, "Performance");
+}
+
 export default async function PerformancePage({ params, searchParams }: {
   params: Promise<{ assetId: string }>;
   searchParams: Promise<QueryParams>;

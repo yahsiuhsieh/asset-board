@@ -1,17 +1,14 @@
 .page {
   --wash: color-mix(in srgb, var(--selected) 68%, var(--surface));
-  width: min(1200px, calc(100% - 2 * var(--gutter)));
-  margin: 32px auto 40px;
+  margin-bottom: 40px;
   line-height: 1.4;
 }
-.page h1, .page h2, .house h3 { font-weight: 620; letter-spacing: -.045em; line-height: 1.16; }
-.page h1 { font-size: clamp(31px, 3.5vw, 45px); }
+.page h2, .house h3 { font-weight: 620; letter-spacing: -.045em; line-height: 1.16; }
 .page h2 { font-size: 24px; }
-.top, .heading, .hero, .balance > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.top { margin-bottom: 18px; }
-.top > span, .scope, .heading > span, .heading p, .credit, .page dt, .choiceTitle + strong + small { color: var(--quiet); }
-.top > span, .scope, .page a, .sample { display: inline-flex; align-items: center; gap: 7px; }
-.top > span, .scope, .heading p, .heading > span { font-size: 13px; }
+.heading, .hero, .balance > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.scope, .heading > span, .heading p, .credit, .page dt, .choiceTitle + strong + small { color: var(--quiet); }
+.scope, .page a, .sample { display: inline-flex; align-items: center; gap: 7px; }
+.scope, .heading p, .heading > span { font-size: 13px; }
 .hero, .allocation, .detail, .house { border: 1px solid var(--edge); border-radius: 19px; background: var(--surface); box-shadow: 0 3px 15px #22384c06; }
 .hero { padding: 26px 32px; background: linear-gradient(112deg, var(--wash), var(--surface) 74%); }
 .hero p { font-size: 17px; font-weight: 550; }
@@ -77,8 +74,7 @@
   .houses { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 720px) {
-  .page { width: calc(100% - 32px); margin: 20px auto; }
-  .top { align-items: start; flex-direction: column; gap: 5px; margin-bottom: 13px; }
+  .page { margin-bottom: 20px; }
   .hero { display: block; padding: 17px 18px; }
   .hero p { font-size: 15px; }
   .big { font-size: clamp(36px, 12vw, 52px); }

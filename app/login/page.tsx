@@ -13,6 +13,8 @@ import portfolio from "@/components/real-estate/portfolio.module.css";
 import { LoginForm } from "./LoginForm";
 import styles from "./login.module.css";
 
+export const metadata = { title: "Sign in" };
+
 export const dynamic = "force-dynamic";
 
 interface LoginPageProps {

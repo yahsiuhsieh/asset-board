@@ -6,6 +6,8 @@ import { normalizeAnnualReportThroughMonth } from "@/lib/real-estate-annual-peri
 import { getPortfolioAnnualReportModel } from "@/lib/real-estate-annual-report";
 import { getPortfolioProperties } from "@/lib/real-estate";
 
+export const metadata = { title: "Annual report" };
+
 export const dynamic = "force-dynamic";
 
 interface PageProps {

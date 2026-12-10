@@ -21,6 +21,8 @@ import { AnnualPortfolioPerformance } from "./AnnualPortfolioPerformance";
 import { AnnualPropertyScorecard } from "./AnnualPropertyScorecard";
 import { AnnualReportOverview, getReportReviewMonths, signedMoney, formatMoney as formatCurrency, type ReportPropertyDetails } from "./AnnualReportOverview";
 import { PortfolioYearSelect } from "./PortfolioYearSelect";
+import { PageHeader } from "@/components/layout/PageHeader";
+import pageStyles from "@/components/layout/page-header.module.css";
 import s from "./annual-report.module.css";
 import { getAnnualQualityIssueDisplay } from "@/lib/real-estate-annual-quality-display";
 import {
@@ -196,17 +198,19 @@ export function AnnualReportPreviewPage({
   }
 
   return (
-    <article className={s.page + " annual-report-document"} data-testid="annual-report-document">
-      <header className={s.mast}><div><h1>Annual report</h1>
-        <p>{report.periodLabel} reporting period · As of {formatGeneratedDate(report.generatedAt)}
-          <a href="#report-chapters">Report chapters ↓</a></p></div>
-        <div className={s.actions}>
+    <article className={`${pageStyles.frame} ${s.page} annual-report-document`} data-testid="annual-report-document">
+      <PageHeader
+        className={s.mast}
+        title="Annual report"
+        description={<p><span>{report.periodLabel} reporting period · As of {formatGeneratedDate(report.generatedAt)}</span>
+          <a className={s.chapterLink} href="#report-chapters">Report chapters ↓</a></p>}
+        actions={<>
           <PortfolioYearSelect parameter="year" year={report.year} years={annualReportYears}/>
           <PortfolioAnnualExportGate results={report.annualQualityResults} year={report.year} canExport={hasReportData} onExport={downloadAnnualReportCsv}/>
           <button className={s.button} onClick={printReport} disabled={hasHardBlockingIssues} aria-label="Print / Save PDF"
             title={hasHardBlockingIssues ? "Resolve the required exceptions before printing" : "Print / Save PDF"}><Printer size={17}/></button>
-        </div>
-      </header>
+        </>}
+      />
       <AnnualReportOverview report={report} months={reviewMonths} propertyDetails={propertyDetails}/>
       <div className={s.chapters} id="report-chapters" ref={chapters}>
         <nav className={s.chapterNav} aria-label="Report chapters"><h2>Report chapters</h2>

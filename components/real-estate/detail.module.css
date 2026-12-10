@@ -11,12 +11,12 @@
 }
 .page section[id] {scroll-margin-top:16px}
 .crumb,.crumb a,.identity a,.settings,.tabs,.kpi span,.legend,.legend span,.reviewLink,.report button {display:flex;align-items:center;gap:8px}
-.crumb{min-height:48px;color:var(--quiet);font-size:13px}.crumb h1{font-weight:550;color:var(--ink)}
+.crumb{min-height:48px;color:var(--quiet);font-size:13px}.crumb a{min-height:44px}.crumb [aria-current]{font-weight:550;color:var(--ink)}
 .hero{position:relative;min-height:clamp(195px,19vw,265px);isolation:isolate}
 .heroImage,.scrim{position:absolute;inset:0;border-radius:20px;overflow:hidden}
 .scrim{background:linear-gradient(90deg,#101921c9,transparent 68%),linear-gradient(0deg,#10192155,transparent 65%)}
 .identity{position:absolute;left:clamp(16px,3vw,40px);bottom:24px;color:white;max-width:80%}
-.hero .identity h2{font-size:clamp(38px,5vw,62px);line-height:1.1;letter-spacing:-.055em;font-weight:600;margin:8px 0;overflow-wrap:anywhere}
+.hero .identity h1{font-size:clamp(38px,5vw,62px);line-height:1.1;letter-spacing:-.055em;font-weight:600;margin:8px 0;overflow-wrap:anywhere}
 .identity a{font-size:14px;font-weight:550}.identity svg{flex:none}
 .badge,.settings,.credit{background:#18222c9c;color:white;backdrop-filter:blur(14px)}
 .badge,.settings{border:1px solid #ffffff55;border-radius:12px;padding:5px 10px;font-size:12px;font-weight:550}

@@ -55,7 +55,7 @@ export function PropertySettingsLayout({ property, scene, children }: SettingsDa
   return <Context.Provider value={{ property, scene }}>
     <div className={s.page}>
       <Link className={s.back} href={{pathname: back, query: backQuery}}><ChevronLeft size={15}/>{property.name}</Link>
-      <h1>Property settings</h1>
+      <h1>Property settings<span className="sr-only"> — {property.name}</span></h1>
       <div className={s.grid} data-index={atIndex}>
         <aside className={s.rail}>
           <div className={s.identity}><PropertyPicture property={property} scene={scene} thumbnail/>
