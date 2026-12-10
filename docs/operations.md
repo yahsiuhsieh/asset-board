@@ -40,6 +40,8 @@ The [expense assignment migration](../supabase/migrations/20261207020000_assign_
 
 The first repository migration extends an existing schema. For a fresh environment, restore the base `assets` and `real_estate_properties` schema and their relationship before applying the migrations. Property photos use the private `property-photos` bucket. Include private storage objects as well as database records in backups.
 
+For a static aerial cover, store the WebP at `<asset_id>/aerial/<filename>.webp` in that private bucket. Set its custom metadata to the numeric image aspect ratio (`aspect`), normalized marker coordinates (`x` and `y`, from 0 to 1), and image attribution (`credit`). Verify the uploaded file before assigning its path to `cover_photo_storage_path`. The deployed app uses the signed cover URL and this metadata. Files under `private/portfolio-scenes/` are local previews.
+
 The monthly review uses the assigned rent month for credits, with the posting month as fallback. Debits use the posting month. For example, December 28 rent assigned to January appears in January's rent review and in the previous calendar year's annual CSV. An expense posted on December 28 belongs to December.
 
 ## Environment settings

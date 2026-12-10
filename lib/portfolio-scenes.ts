@@ -1,5 +1,6 @@
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { RealEstateAsset } from "@/types/wealth";
 
 export interface PortfolioScene {
@@ -15,9 +16,28 @@ export function sceneFileBase(location: string) {
   return path.join(process.cwd(), "private", "portfolio-scenes", location);
 }
 
-// Optional local camera views. Coordinates keep a view attached to its location
-// when a property is renamed or the portfolio order changes.
-export async function getPortfolioScene(property: Pick<RealEstateAsset, "latitude" | "longitude">): Promise<PortfolioScene | null> {
+type SceneFraming = Omit<PortfolioScene, "src">;
+
+function readFraming(value: unknown): SceneFraming | null {
+  if (!value || typeof value !== "object") return null;
+  const { aspect, x, y, credit } = value as Record<string, unknown>;
+  if (typeof aspect !== "number" || !Number.isFinite(aspect) || aspect <= 0 ||
+      typeof x !== "number" || !(x >= 0 && x <= 1) ||
+      typeof y !== "number" || !(y >= 0 && y <= 1) ||
+      typeof credit !== "string" || !credit.trim()) return null;
+  return { aspect, x, y, credit };
+}
+
+export async function getPortfolioScene(property: Pick<RealEstateAsset, "latitude" | "longitude" | "coverPhoto">): Promise<PortfolioScene | null> {
+  const cover = property.coverPhoto;
+  if (cover && /^[^/]+\/aerial\/[^/]+\.webp$/.test(cover.storagePath)) {
+    if (!cover.signedUrl) return null;
+    const { data } = await createServerSupabaseClient().storage.from("property-photos").info(cover.storagePath);
+    const framing = readFraming(data?.metadata);
+    return framing ? { ...framing, src: cover.signedUrl } : null;
+  }
+
+  // Local design previews can supply a camera view before a cover is published.
   if (property.latitude == null || property.longitude == null) return null;
   const location = [property.latitude, property.longitude].map(value => value.toFixed(6)).join(",");
   const base = sceneFileBase(location);
@@ -27,9 +47,8 @@ export async function getPortfolioScene(property: Pick<RealEstateAsset, "latitud
       readFile(base + ".json", "utf8"),
       access(base + ".webp")
     ]);
-    const { aspect, x, y, credit } = JSON.parse(metadata);
-    if (!(aspect > 0 && x >= 0 && x <= 1 && y >= 0 && y <= 1 && typeof credit === "string")) return null;
-    return { src: "/api/property-scenes/" + location, aspect, x, y, credit };
+    const framing = readFraming(JSON.parse(metadata));
+    return framing ? { ...framing, src: "/api/property-scenes/" + location } : null;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       console.warn("AssetBoard could not load the local property image.");

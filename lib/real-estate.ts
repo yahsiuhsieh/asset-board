@@ -201,12 +201,8 @@ async function mapRealEstateProperty(row: RealEstatePropertyRow) {
 }
 
 async function mapPropertyWithScene(row: RealEstatePropertyRow) {
-  const scene = await getPortfolioScene({
-    latitude: toOptionalNumber(row.latitude),
-    longitude: toOptionalNumber(row.longitude)
-  });
-  const cover = scene ? null : await mapCoverPhoto(row.cover_photo_storage_path);
-  return { ...mapPropertyFields(row, cover), scene };
+  const property = await mapRealEstateProperty(row);
+  return { ...property, scene: await getPortfolioScene(property) };
 }
 
 function mapBankConnection(row: RealEstateBankConnectionRow): RealEstateBankConnection {
