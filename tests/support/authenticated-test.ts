@@ -19,7 +19,7 @@ export const test = base.extend<Record<never, never>, { session: Session }>({
       await page.goto("/login?next=%2Freal-estate");
       await expect(page).toHaveURL(/\/login\?/);
       await page.getByLabel("Password", { exact: true }).fill(password);
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page).toHaveURL(new URL("/real-estate", baseURL).href);
       session = await context.storageState();
     } finally {

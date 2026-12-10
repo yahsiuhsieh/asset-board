@@ -1,0 +1,66 @@
+.page {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-height: 100dvh;
+  padding: clamp(32px, 8svh, 64px) 20px 32px;
+  background: var(--surface);
+}
+
+.panel { width: 100%; max-width: 400px; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 32px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--edge);
+  font-size: 19px;
+  font-weight: 620;
+  letter-spacing: -.035em;
+}
+.panel h1 {
+  margin-bottom: 24px;
+  font-size: 32px;
+  font-weight: 620;
+  line-height: 1.15;
+  letter-spacing: -.04em;
+}
+.panel form { display: grid; }
+.panel label { margin-bottom: 8px; font-size: 14px; font-weight: 570; }
+.panel input[type="password"], .panel button {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+.panel input[type="password"] {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--quiet) 60%, var(--surface));
+  background: var(--surface);
+  color: var(--ink);
+}
+.panel input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.panel input[aria-invalid="true"] { border-color: var(--loss); }
+.panel button {
+  margin-top: 24px;
+  padding: 10px 16px;
+  background: var(--blue);
+  color: var(--surface);
+  font-weight: 600;
+}
+.panel button:hover:enabled { background: color-mix(in srgb, var(--blue) 85%, var(--ink)); }
+.panel button:disabled { background: var(--soft); color: var(--quiet); }
+.error, .notice { margin-top: 8px; font-size: 14px; }
+.error { color: var(--loss); }
+.notice { color: var(--quiet); }
+
+@media (min-width: 640px) {
+  .page { align-content: center; padding: 32px 20px; background: var(--paper); }
+  .panel {
+    padding: 32px;
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    background: var(--surface);
+  }
+}
