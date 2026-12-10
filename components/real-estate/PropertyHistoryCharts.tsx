@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import type { PropertyValueEquityPoint } from "@/lib/real-estate-history";
 import { axisMoney, axisMonth, PerformanceTooltip } from "./PerformanceTooltip";
 import s from "./detail.module.css";
@@ -20,6 +20,7 @@ const right = 12;
 
 function ValueHistoryPlot({ points }: { points: PropertyValueEquityPoint[] }) {
   const plot = useRef<HTMLDivElement>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const detailId = useId();
   const [width, setWidth] = useState(640);
   const [activeIndex, setActiveIndex] = useState<number>();
@@ -55,7 +56,28 @@ function ValueHistoryPlot({ points }: { points: PropertyValueEquityPoint[] }) {
   });
   const active = activeIndex === undefined ? undefined : points[activeIndex];
 
-  return <div className={s.valuePlot} ref={plot} onPointerLeave={() => setActiveIndex(undefined)}
+  function scrubValueHistory(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== "touch" || !event.isPrimary || !touchStart.current) return;
+
+    const surface = event.currentTarget;
+    if (!surface.hasPointerCapture(event.pointerId)) {
+      const dx = Math.abs(event.clientX - touchStart.current.x);
+      const dy = Math.abs(event.clientY - touchStart.current.y);
+      if (dx <= Math.max(4, dy)) return;
+      surface.setPointerCapture(event.pointerId);
+    }
+
+    const bounds = surface.getBoundingClientRect();
+    const position = (event.clientX - bounds.left) * width / bounds.width;
+    const index = Math.round((position - left) / plotWidth * (points.length - 1));
+    setActiveIndex(Math.max(0, Math.min(points.length - 1, index)));
+  }
+
+  return <div className={s.valuePlot} ref={plot}
+    onPointerMove={scrubValueHistory}
+    onPointerUp={event => { if (event.isPrimary) touchStart.current = null; }}
+    onPointerCancel={event => { if (event.isPrimary) touchStart.current = null; }}
+    onPointerLeave={event => { if (event.pointerType !== "touch") setActiveIndex(undefined); }}
     onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setActiveIndex(undefined); }}>
     <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} role="img" aria-label="Property value, mortgage and equity history">
       <defs>
@@ -81,6 +103,9 @@ function ValueHistoryPlot({ points }: { points: PropertyValueEquityPoint[] }) {
             stroke={item.color} strokeWidth={2} fill={index === activeIndex ? item.color : "hsl(var(--card))"}/>)}
         </g>;
       })}
+      {active && activeIndex !== undefined && <line aria-hidden="true"
+        x1={x(activeIndex)} x2={x(activeIndex)} y1={top} y2={bottom}
+        stroke="hsl(var(--muted-foreground))" strokeDasharray="4 3"/>}
     </svg>
     {points.map((point, index) => {
       const start = index === 0 ? left - 10 : (x(index - 1) + x(index)) / 2;
@@ -90,6 +115,11 @@ function ValueHistoryPlot({ points }: { points: PropertyValueEquityPoint[] }) {
         style={{ insetInlineStart: `${start / width * 100}%`, width: `${(end - start) / width * 100}%` }}
         aria-label={`Value, mortgage and equity on ${point.date}`}
         aria-describedby={index === activeIndex ? detailId : undefined}
+        onPointerDown={event => {
+          if (event.pointerType === "touch" && event.isPrimary) {
+            touchStart.current = { x: event.clientX, y: event.clientY };
+          }
+        }}
         onFocus={() => { setFocusIndex(index); setActiveIndex(index); }}
         onPointerEnter={event => { if (event.pointerType !== "touch") setActiveIndex(index); }}
         onClick={() => setActiveIndex(index)} onKeyDown={event => {

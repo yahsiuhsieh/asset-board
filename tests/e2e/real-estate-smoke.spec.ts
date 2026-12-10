@@ -238,6 +238,22 @@ test.describe("real estate browser smoke", () => {
     await expect(valueChart.getByRole("tooltip").locator("dt")).toHaveText(["Current Value", "Mortgage Balance", "Equity"]);
     await valuePoints.last().press("ArrowLeft");
     await expect(valuePoints.nth(await valuePoints.count() - 2)).toBeFocused();
+    const guide = valueChart.locator('svg line[aria-hidden="true"]');
+    await expect(guide).toHaveCount(1);
+    if (isMobile) {
+      await valuePoints.first().tap();
+      const initialX = await guide.getAttribute("x1");
+      const first = (await valuePoints.first().boundingBox())!;
+      const last = (await valuePoints.last().boundingBox())!;
+      const y = first.y + first.height / 2;
+      const session = await page.context().newCDPSession(page);
+      await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: first.x + first.width / 2, y }] });
+      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: last.x + last.width / 2, y }] });
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await session.detach();
+      await expect(guide).not.toHaveAttribute("x1", initialX!);
+      await expect(valuePoints.last()).toHaveAttribute("aria-describedby", /.+/);
+    }
     await trigger.click();
     await page.getByRole("menuitemradio", { name: "2025" }).click();
     await expect(page).toHaveURL(/performanceYear=2025/);
@@ -569,7 +585,7 @@ test.describe("real estate browser smoke", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("annual report preview downloads CSV", async ({ page }) => {
+  test("annual report preview downloads CSV", async ({ page, isMobile }) => {
     await page.goto("/real-estate/annual-report?year=2026");
 
     await expect(
@@ -612,8 +628,23 @@ test.describe("real estate browser smoke", () => {
     await second.press("Space");
     await expect(second).toHaveAttribute("aria-expanded", "false");
     for (const name of await nav.getByRole("button").allTextContents()) {
-      await nav.getByRole("button", { name, exact: true }).click();
-      await expect(report.getByRole("region", { name, exact: true })).toBeVisible();
+      const button = nav.getByRole("button", { name, exact: true });
+      if (isMobile) await button.tap();
+      else await button.click();
+      const chapter = report.getByRole("region", { name, exact: true });
+      await expect(chapter).toBeVisible();
+      if (isMobile) {
+        const heading = chapter.getByRole("heading", { level: 2 });
+        await expect.poll(async () => Math.abs(((await heading.boundingBox())?.y ?? Infinity) - 29)).toBeLessThan(3);
+      }
+      if (isMobile && name === "Portfolio Performance") {
+        await chapter.getByRole("button", { name: "By property", exact: true }).tap();
+        const ratios = chapter.getByText(/of rent collected$/);
+        await expect(ratios).toHaveCount(2);
+        for (const ratio of await ratios.all()) {
+          await expect(ratio.locator("..")).toHaveCSS("flex-direction", "column");
+        }
+      }
       await expectNoHorizontalOverflow(page);
     }
     await page.emulateMedia({ media: "print" });

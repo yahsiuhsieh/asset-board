@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   ChartNoAxesCombined,
   LayoutDashboard,
@@ -160,12 +161,13 @@ export function AnnualReportPreviewPage({
   const reviewMonths = getReportReviewMonths({ report, propertyDetails, currentMonth });
   const total = report.statement.totalRow;
   const chapters = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
+  const chapterDestination = useRef<HTMLDivElement>(null);
   function showChapter(next: Chapter) {
-    setChapter(next);
+    // Scroll against the new chapter's layout.
+    flushSync(() => setChapter(next));
     const mobile = window.matchMedia("(max-width: 760px)").matches;
-    if (mobile || (panel.current && panel.current.getBoundingClientRect().top < 0)) {
-      const target = mobile ? panel.current : chapters.current;
+    if (mobile || (chapterDestination.current && chapterDestination.current.getBoundingClientRect().top < 0)) {
+      const target = mobile ? chapterDestination.current : chapters.current;
       target?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     }
   }
@@ -214,7 +216,8 @@ export function AnnualReportPreviewPage({
               onClick={() => showChapter(name)}><Icon size={17}/>{name}</button>;
           })}</div>
         </nav>
-        <div className={s.chapterPanel} ref={panel}>
+        <div className={s.chapterDestination} ref={chapterDestination}>
+        <div className={s.chapterPanel}>
         <ReportSection selected={chapter} title="Executive Summary">
           <section className={s.summaryGroup}>
             <h3>Portfolio position</h3>
@@ -305,6 +308,7 @@ export function AnnualReportPreviewPage({
         <ReportSection selected={chapter} title="Transaction Appendix">
           <AnnualTransactionAppendix key={report.year} summary={report.transactionSummary}/>
         </ReportSection>
+        </div>
         </div>
       </div>
     </article>

@@ -244,5 +244,5 @@
 .sectionLoading{min-height:225px;padding:24px 0;color:var(--quiet);font-size:14px}
 .valuePlot{position:relative}
 .valuePlot text{fill:hsl(var(--muted-foreground));font-size:12px;font-variant-numeric:tabular-nums}
-.valuePoint{position:absolute;inset-block:18px 28px;background:transparent}
+.valuePoint{position:absolute;inset-block:18px 28px;background:transparent;cursor:crosshair;touch-action:pan-y pinch-zoom}
 .valuePoint:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:6px}
